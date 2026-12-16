@@ -1,13 +1,22 @@
 # House Hub
 
-House Hub is a self-hosted family dashboard designed primarily for a kitchen iPad. It preserves the supplied Claude visual language, dark navigation shell, global search and temporary Parent Mode while keeping household-owned records on one local server.
+House Hub puts the family calendar, shopping, cupboard stock, medicine and household jobs on a kitchen iPad and the phones that go out with you. One ASP.NET Core app serves the interface and stores shared data in SQLite. The home screen shows a short agenda and counts; it never lists cabinet contents or personal instructions.
+
+## First look
+
+For a safe trial on Home Assistant Green, see [Green preview and rollback](home-assistant/PREVIEW.md). From the repository root, `pwsh ./home-assistant/Build-Package.ps1 -Preview` creates a **separate** preview package; it does not install anything. Use its own test PIN, storage, port and (if needed) separate Tailscale identity. Never point a preview at the live database or run the ordinary upgrade script to try it. Match the Green’s time zone and household settings (e.g. `Europe/Malta`), then check that dates on the phone and iPad agree around midnight.
+
+- **On the wall:** use the four shortcuts for a grocery, event, expense or Home Assistant control. **Kitchen** opens a quick stock check; a single change can be undone. No grocery names appear there until you open it.
+- **At the shop:** choose the shop, follow its aisle order, scan or type a barcode and explicitly confirm the quantity. The basket records what you actually took. No second checkout is needed.
+- **For parents:** the Medicine tile shows how many packs need review. Unlock to check dates, stock, pictures or recorded notes. Lock again when you finish.
+- **Between devices:** each visible screen checks a small change cursor every three seconds. It refreshes affected records after a change, on returning to the app or when the connection recovers. If the server cannot confirm a save, check the latest list or basket before repeating it. Nothing queues offline.
 
 ## What is implemented
 
 - ASP.NET Core 10 API, EF Core, SQLite migrations, Data Protection, health checks and server-side integration credentials.
 - React 19, strict TypeScript, Vite, TanStack Query, Motion, reusable cards/overlays/toasts and an iPad-first responsive layout.
-- No-login household viewing. Protected changes use a temporary Parent Mode session.
-- A calm Home dashboard with live Google Calendar summaries, direct quick-entry actions, Inventory Kitchen Check and a bounded Needs Attention feed.
+- No-login household overview. Protected changes and viewing the medicine cabinet require temporary Parent Mode. Keep the service on a trusted network or restricted private tailnet, not the public internet.
+- An illustrated, time-aware Home dashboard with summaries from the selected household calendars, direct quick entry, stock checks and maintenance reminders.
 - Live Home Assistant weather and seven-day forecast, household energy, home/phone/tablet batteries, appliance status and selected AC/vacuum quick controls.
 - An Audi Q4 placeholder and climate-command seam that remain honest while the upstream Audi integration is unavailable.
 - Calendar day, week and month views. Google Calendar remains the source of truth, while House Hub can create a simple event directly in a selected writable Google calendar.
@@ -21,7 +30,7 @@ House Hub is a self-hosted family dashboard designed primarily for a kitchen iPa
 - Warranty and Pet attachments stored beside the household database; Medicine and imported images use the same server data area.
 - Shared household Lists and Expenses, stored by House Hub.
 - Medicine cabinet review for low stock and expiry, with an optional, explicitly shared pharmacy reminder.
-- Global search across Medicine and the supported shared household modules.
+- Search across supported shared household modules. Search for medicines separately inside the unlocked cabinet.
 - PWA manifest, House Hub home-screen icon and production service worker that caches only the app shell.
 - One-origin Docker build for amd64 or arm64, plus frontend and backend tests.
 
@@ -31,7 +40,7 @@ Use the sidebar on larger displays or **All pages** on a phone. An in-store trip
 
 In **Shopping**, type a few words to search the existing Inventory by name, brand, size or barcode before creating a product. A new product starts at zero stock. Adjust the planned quantity with the minus and plus buttons. Adding to the list never counts as buying.
 
-Each store owns an ordered list of aisles, edited under **Settings → Shops and aisles** with Parent Mode. That list mixes numbered aisles with named sections that have no number, such as Frozen, Baby or Health, and the whole thing is sortable, so Health can sit first and Frozen last no matter how the numbers run. Generating a range like “aisles 1 to 45” skips numbers the store already has, so it is safe to run again.
+Each store owns an ordered list of aisles, editable in the shop view or under **Settings → Shops and aisles** with Parent Mode. That list mixes numbered aisles with named sections that have no number, such as Frozen, Baby or Health, and the whole thing is sortable, so Health can sit first and Frozen last no matter how the numbers run. Generating a range like “aisles 1 to 45” skips numbers the store already has, so it is safe to run again.
 
 Pick a store directly. On a phone the store view drops the household readings and tab bar. Use the menu for any other page or Back to return to the shared list.
 
@@ -53,7 +62,7 @@ Until you set up any aisles, PAMA's walking order comes from the aisle numbers a
 
 ### Medicine cabinet
 
-**Review** brings together low stock and dated packs nearing or past expiry. The cabinet distinguishes the pack's printed expiry from an earlier recorded discard date. Search by strength, form or location to distinguish similar products. Parent Mode still protects medicine changes. **Add to pharmacy list** previews the exact name and strength or form before sharing; it never copies the recipient, reason, instructions or attachments. The reminder does not alter the medicine record and buying it does not mark a dose or refill.
+**Review** brings together low or finished stock and in-use packs with a recorded expiry or discard date due within 30 days or already past. The cabinet distinguishes the pack's printed expiry from an earlier recorded discard date. Search by strength, form or location to distinguish similar products. Parent Mode protects records, edits, images and prescription attachments. Locking clears the private query cache. The shared wall gets counts only. **Add to pharmacy list** previews the exact name and strength or form before sharing; it never copies the recipient, reason, instructions or attachments. The reminder does not alter the medicine record and buying it does not mark a dose or refill.
 
 ## Data ownership and persistence
 
@@ -129,7 +138,7 @@ For this PC installation, the easiest start or update command is:
 
 Open [http://localhost:5173](http://localhost:5173) on this PC or `http://YOUR-PC-IP:5173` on the home network. The starter prints the current LAN address. Port 5173 deliberately remains available so the existing iPad PWA shortcut continues working; port 8080 serves the same production container.
 
-The starter verifies Docker Desktop, creates the external `househub-household-data` volume when needed, includes the private Home Assistant override when present, builds the latest code and starts the container in the background. The current PC installation has already imported the existing SQLite database, uploads and Data Protection keys into that volume.
+The starter verifies Docker Desktop, creates the external `househub-household-data` volume when needed, includes the private Home Assistant override when present, builds the latest code and starts the container in the background. Treat that volume as live household data. Do not use the starter to launch a disposable preview.
 
 To stop it manually:
 
@@ -192,9 +201,15 @@ For the browser suite, run from `src/househub.client` with .NET 10, Node 24 and 
 # Use an existing Edge installation, or install Playwright's Chromium instead.
 $env:HOUSEHUB_BROWSER = 'msedge'
 npm run test:household
+
+# Optional second browser engine. Keep the previous output separate.
+npx playwright install webkit
+$env:HOUSEHUB_ENGINE = 'webkit'
+npx playwright test --config e2e/playwright.config.ts --output ../../tests/househub-results/webkit
+Remove-Item Env:HOUSEHUB_ENGINE
 ```
 
-The tests launch a temporary loopback-only API and SQLite database per scenario, using synthetic inventory, cabinet data and camera frames. They exercise the production web build at phone and tablet sizes. Screenshots are written to the ignored `tests/househub-results/` directory. No Home Assistant, real camera or household credentials are required.
+The tests launch a temporary loopback-only API and SQLite database per scenario, using synthetic inventory, cabinet data and camera frames. They exercise the production web build at phone and tablet sizes. Screenshots are written to the ignored `tests/househub-results/` directory. No Home Assistant, real camera or household credentials are required. The Playwright projects use 393 × 852 and 1024 × 768 with additional rotated and portrait captures. Windows WebKit has no live video stream in this test host: the barcode camera test requires a supported engine, and manual entry is exercised on both. Browser emulation is not a substitute for a real iPhone/iPad camera, home-screen install or live integration check.
 
 The production container can also be checked with:
 

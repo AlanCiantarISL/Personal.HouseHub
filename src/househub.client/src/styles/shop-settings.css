@@ -20,8 +20,8 @@
 
 .shop-settings__store:hover { border-color: var(--line); }
 .shop-settings__store.is-selected { color: white; background: var(--ink); border-color: var(--line); }
-.shop-settings__store span { font-size: 11px; font-weight: 700; }
-.shop-settings__store small { color: var(--ink-soft); font-size: 8px; }
+.shop-settings__store span { font-size: var(--hh-small); font-weight: 700; }
+.shop-settings__store small { color: var(--ink-soft); font-size: var(--hh-small); }
 .shop-settings__store.is-selected small { color: rgba(255, 255, 255, 0.7); }
 
 .aisle-editor { padding: 0 0 4px; }
@@ -51,7 +51,7 @@
   margin: 0;
   padding: 22px 21px;
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: var(--hh-small);
   line-height: 1.5;
 }
 
@@ -71,10 +71,10 @@
 .aisle-row__position input:disabled { background: #ede9df; border-color: #bbb6ab; }
 
 .aisle-row__identity { min-width: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 4px 10px; }
-.aisle-row__identity strong { font-size: 9px; font-weight: 780; text-transform: uppercase; color: var(--ink-soft); }
+.aisle-row__identity strong { font-size: var(--hh-small); font-weight: 780; text-transform: uppercase; color: var(--ink-soft); }
 .aisle-row__identity input { width: 100%; min-width: 0; min-height: 40px; padding: 6px 9px; background: white; border: 1.5px solid var(--line-soft); }
 .aisle-row__identity input:disabled { background: #ede9df; border-color: #bbb6ab; }
-.aisle-row__identity small { grid-column: 2; color: var(--ink-soft); font-size: 8px; }
+.aisle-row__identity small { grid-column: 2; color: var(--ink-soft); font-size: var(--hh-small); }
 
 .aisle-row__actions { display: flex; align-items: center; gap: 2px; }
 .aisle-row__actions .icon-button:disabled { color: #b7b2a8; cursor: default; }
@@ -93,7 +93,7 @@
   color: var(--accent-dark);
   background: #fbeceb;
   border: 1px solid var(--accent);
-  font-size: 9px;
+  font-size: var(--hh-small);
   font-weight: 650;
 }
 
@@ -102,7 +102,7 @@
   background: white;
   border: 1px solid var(--accent);
   cursor: pointer;
-  font-size: 9px;
+  font-size: var(--hh-small);
   font-weight: 700;
 }
 

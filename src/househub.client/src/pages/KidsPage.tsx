@@ -178,7 +178,7 @@ export function KidsPage() {
           </section>
         </aside>
 
-        <main className="kids-missions-panel">
+        <section className="kids-missions-panel" aria-label="Missions">
           <div className="kids-missions-heading">
             <div><span>Today&apos;s missions</span><strong>Pick one and have a go!</strong></div>
             <span>{selectedKid.missions.length} missions</span>
@@ -202,7 +202,7 @@ export function KidsPage() {
               />
             ))}
           </div>
-        </main>
+        </section>
       </div>
 
       {manageOpen && (

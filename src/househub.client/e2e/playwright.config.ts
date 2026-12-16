@@ -7,8 +7,8 @@ export default defineConfig({
   reporter: 'line',
   timeout: 30_000,
   use: {
-    browserName: 'chromium',
-    channel: process.env.HOUSEHUB_BROWSER,
+    browserName: process.env.HOUSEHUB_ENGINE === 'webkit' ? 'webkit' : 'chromium',
+    channel: process.env.HOUSEHUB_ENGINE === 'webkit' ? undefined : process.env.HOUSEHUB_BROWSER,
     hasTouch: true,
     isMobile: true,
     reducedMotion: 'reduce',
@@ -16,7 +16,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { viewport: { width: 390, height: 844 } } },
+    { name: 'phone', use: { viewport: { width: 393, height: 852 } } },
     { name: 'tablet', use: { viewport: { width: 1024, height: 768 } } },
   ],
 })

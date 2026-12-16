@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
+import { Link } from 'react-router-dom'
+import { householdDate } from '../../features/today/home-day'
 import {
   BatteryLow,
   ChevronUp,
+  HousePlug,
   Laptop,
   Smartphone,
   Sun,
@@ -22,7 +25,7 @@ import { formatExactMoment, formatTimeAgo } from '../../lib/relative-time'
 import { useToast } from '../feedback/ToastProvider'
 import '../../styles/status-bar.css'
 
-export function StatusBar() {
+export function StatusBar({ timeZone }: { timeZone?: string }) {
   const status = useQuery({
     queryKey: ['status-bar'],
     queryFn: () => apiRequest<StatusBarSnapshot>('/api/status-bar'),
@@ -32,7 +35,8 @@ export function StatusBar() {
   const { showToast } = useToast()
   const wasReady = useRef(false)
   const devicesRef = useRef<HTMLDivElement>(null)
-  const binDay = getBinDay(new Date())
+  const date = householdDate(new Date(), timeZone).day
+  const binDay = getBinDay(new Date(date + 'T12:00:00'))
 
   useEffect(() => {
     if (!devicesOpen) return
@@ -50,7 +54,7 @@ export function StatusBar() {
     }
   }, [devicesOpen])
 
-  const data = status.data
+  const data = status.isError ? undefined : status.data
   const appliance = data?.appliance
   const applianceConnected = appliance?.state === 'Connected'
   const applianceStartedAgo = formatTimeAgo(appliance?.startedAt ?? null)
@@ -68,6 +72,26 @@ export function StatusBar() {
     wasReady.current = Boolean(appliance?.isReady)
   }, [appliance?.isReady, showToast])
 
+  if (!(applianceConnected || homeConnected || audiConnected || devicesConnected || solarConnected)) {
+    const unavailable = status.isError || [appliance, homeBattery, audiBattery, devices, solar].some(item => item?.state === 'Unavailable')
+    return <aside className="status-bar status-bar--minimal" aria-label="Household status">
+      <div className="status-chip">
+        <BinBag collection={binDay.next} dimmed={false} />
+        <span className="status-chip__copy">
+          <small>{binDay.today ? 'Bins today' : 'Bins ' + binDay.nextDayLabel}</small>
+          <strong>{binDay.next.label}</strong>
+        </span>
+      </div>
+      <Link to={unavailable ? '/house' : '/settings'} className="status-chip">
+        <HousePlug size={20} />
+        <span className="status-chip__copy">
+          <small>Home Assistant</small>
+          <strong>{status.isLoading ? 'Checking…' : unavailable ? 'No readings' : 'Set up devices'}</strong>
+        </span>
+      </Link>
+    </aside>
+  }
+
   return (
     <aside className="status-bar" aria-label="Household status">
       {/*
@@ -84,7 +108,7 @@ export function StatusBar() {
       >
         <WashingMachine size={19} strokeWidth={1.8} />
         <span className="status-chip__copy">
-          <small>{appliance?.displayName ?? 'Washing'}</small>
+          <small>Washing</small>
           <strong>
             {!applianceConnected
               ? '—'
@@ -119,7 +143,7 @@ export function StatusBar() {
             className={`status-energy__reading ${solarConnected ? '' : 'status-energy__reading--empty'}`}
             title={solarConnected ? undefined : solar?.message ?? 'Solar generation is unavailable.'}
           >
-            <small>{solar?.displayName ?? 'Solar'}</small>
+            <small>Solar</small>
             <strong>{solarConnected ? formatWatts(solar?.watts ?? 0) : '—'}</strong>
           </span>
         </span>

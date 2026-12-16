@@ -21,12 +21,12 @@
 
 .expenses-source-banner strong {
   margin-bottom: 2px;
-  font-size: 11px;
+  font-size: var(--hh-small);
 }
 
 .expenses-source-banner span {
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: var(--hh-small);
   line-height: 1.35;
 }
 
@@ -63,7 +63,7 @@
   min-width: 80px;
   min-height: 44px;
   padding: 0 26px 0 8px;
-  font-size: 10px;
+  font-size: var(--hh-small);
   background: var(--paper);
   border: 1px solid var(--line-soft);
 }
@@ -124,7 +124,7 @@
 .expenses-empty span,
 .expenses-category-empty {
   max-width: 280px;
-  font-size: 10px;
+  font-size: var(--hh-small);
   line-height: 1.45;
 }
 
@@ -151,11 +151,11 @@
 
 .expenses-save-error strong {
   margin-bottom: 2px;
-  font-size: 10px;
+  font-size: var(--hh-small);
 }
 
 .expenses-save-error span {
-  font-size: 9px;
+  font-size: var(--hh-small);
   line-height: 1.4;
 }
 

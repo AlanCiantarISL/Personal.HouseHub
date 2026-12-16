@@ -3,7 +3,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ink-soft);
-  font-size: 9px;
+  font-size: var(--hh-small);
   font-weight: 750;
 }
 
@@ -11,7 +11,7 @@
   display: block;
   margin-top: 11px;
   color: var(--ink-soft);
-  font-size: 9px;
+  font-size: var(--hh-small);
   line-height: 1.45;
 }
 
@@ -45,7 +45,7 @@
 .vehicle-documents__empty {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 8.5px;
+  font-size: var(--hh-small);
   line-height: 1.45;
 }
 
@@ -85,7 +85,7 @@
 
 .vehicle-document-chip strong {
   overflow: hidden;
-  font-size: 8.5px;
+  font-size: var(--hh-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -93,7 +93,7 @@
 .vehicle-document-chip small {
   margin-top: 2px;
   color: var(--ink-soft);
-  font-size: 7.5px;
+  font-size: var(--hh-small);
 }
 
 .vehicle-document-chip > button {
@@ -122,7 +122,7 @@
   background: var(--paper);
   border: 1px dashed var(--accent);
   cursor: pointer;
-  font-size: 8.5px;
+  font-size: var(--hh-small);
   font-weight: 780;
 }
 
@@ -186,13 +186,13 @@
 .vehicle-reminder__content > small {
   margin-top: 3px;
   color: var(--ink-soft);
-  font-size: 8px;
+  font-size: var(--hh-small);
 }
 
 .vehicle-reminder__content > em {
   margin-top: 4px;
   color: var(--ink-soft);
-  font-size: 8px;
+  font-size: var(--hh-small);
   font-style: normal;
   line-height: 1.4;
 }

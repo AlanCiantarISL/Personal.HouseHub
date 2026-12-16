@@ -1,39 +1,46 @@
-.lists-sync { margin: -10px 0 18px; color: var(--ink-soft); font-size: 12px; }
-.lists-error { padding: 14px; background: #fbe8e5; border: 1px solid var(--accent); }
-.lists-error button { background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
-.lists-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 20px; align-items: start; }
-.lists-picker { display: grid; gap: 8px; }
-.lists-picker > button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 12px; background: var(--paper); border: 2px solid var(--line); cursor: pointer; text-align: left; }
-.lists-picker > button.is-active { color: white; background: var(--ink); }
-.lists-picker span { flex: 1; overflow-wrap: anywhere; font-weight: 750; }
+.lists-page { display: grid; gap: 20px; }
+.lists-head, .list-board-heading, .lists-editor-actions, .list-add, .list-all-done, .lists-error, .list-tasks li, .list-tasks label {
+  display: flex; align-items: center;
+}
+.lists-head, .lists-error { justify-content: space-between; gap: 10px; }
+.lists-head h1, .list-board-heading h2, .lists-empty h2 { margin: 0; }
+.lists-layout { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.lists-picker { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; justify-content: start; overflow-x: auto; gap: 8px; scrollbar-width: thin; }
+.lists-picker button { display: flex; align-items: center; gap: 9px; min-height: 48px; max-width: 240px; border-radius: 16px; padding: 10px 12px; font-size: 15px; font-weight: 670; color: var(--hh-ink); background: white; border: 1px solid var(--hh-line); }
+.lists-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lists-picker svg { flex: none; }
-.lists-picker small { min-width: 24px; text-align: center; }
-.list-board { min-width: 0; background: var(--paper); border: 2px solid var(--line); }
-.list-board__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px; border-bottom: 2px solid var(--line); }
-.list-board__header h2 { margin: 0; overflow-wrap: anywhere; }
-.list-board__header p { margin: 6px 0 0; color: var(--ink-soft); font-size: 12px; }
-.list-board__header > div:last-child { display: flex; flex: none; }
-.list-add { display: flex; gap: 8px; padding: 16px; }
-.list-add > input { min-width: 0; flex: 1; min-height: 44px; padding: 10px; border: 1px solid var(--line); background: white; font: inherit; font-size: 16px; }
-.list-tasks { list-style: none; padding: 0; margin: 0; }
-.list-tasks li { display: flex; align-items: center; gap: 2px; padding: 6px 12px; border-top: 1px solid var(--line-soft); }
-.list-tasks label { min-width: 0; flex: 1; display: flex; align-items: center; gap: 12px; min-height: 44px; padding-block: 8px; cursor: pointer; font-size: 15px; line-height: 1.5; }
-.list-tasks input { flex: none; width: 22px; height: 22px; accent-color: var(--green); }
-.list-tasks span { overflow-wrap: anywhere; }
-.list-tasks .icon-button, .list-board .icon-button { flex: none; min-width: 44px; min-height: 44px; }
-.list-tasks .is-completed label span { text-decoration: line-through; color: var(--ink-soft); }
-.list-completed { border-top: 1px solid var(--line); }
-.list-completed summary { padding: 16px; cursor: pointer; font-weight: 750; font-size: 13px; }
-.list-all-done { display: flex; align-items: center; gap: 8px; padding: 0 18px; color: var(--green); }
-.lists-empty { display: grid; justify-items: center; gap: 12px; padding: 32px 18px; text-align: center; }
-.lists-empty p { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
-.lists-editor { display: grid; gap: 16px; }
-.lists-editor__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-@media (max-width: 700px) {
-  .lists-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .lists-picker { display: flex; overflow-x: auto; padding-bottom: 4px; }
-  .lists-picker > button { flex: none; max-width: 240px; }
-  .lists-picker span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .list-board__header { padding: 12px; }
-  .list-add { padding: 12px; }
+.lists-picker small { margin-left: auto; display: grid; place-items: center; min-width: 25px; padding-inline: 5px; height: 25px; border-radius: 20px; color: var(--hh-forest); background: var(--hh-sage); }
+.lists-picker button[aria-current] { background: var(--hh-sage); border-color: #9dc8b6; color: var(--hh-forest); }
+.lists-picker button[aria-current] small { background: white; }
+.list-board, .lists-layout > .lists-empty { display: grid; padding: clamp(16px, 3vw, 26px); background: white; border: 1px solid var(--hh-line); border-radius: var(--hh-radius); box-shadow: var(--shadow); gap: 16px; }
+.list-board-heading > div { flex: 1; min-width: 0; }
+.list-board-heading h2, .lists-empty h2 { font-size: clamp(22px, 3vw, 27px); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.list-board-heading p, .lists-empty p { font-size: 14px; color: var(--hh-muted); margin: 4px 0 0; }
+.list-board-heading button, .list-tasks button { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; border: none; background: transparent; color: var(--hh-muted); }
+.list-board button:not(.button):active { background: var(--hh-sage); }
+.list-board progress { display: block; width: 100%; height: 7px; border: 0; appearance: none; background: #e8efeb; border-radius: 10px; overflow: hidden; }
+.list-board progress::-webkit-progress-bar { background: #e8efeb; }
+.list-board progress::-webkit-progress-value { background: #389883; border-radius: 10px; }
+.list-board progress::-moz-progress-bar { background: #389883; border-radius: 10px; }
+.list-add { gap: 8px; }
+.list-add input { flex: 1; min-width: 0; width: 0; min-height: 48px; padding: 0 13px; border: 1px solid #c7d7d0; border-radius: 14px; color: var(--hh-ink); font-size: 16px; background: #fafbf9; }
+.list-add .button { min-height: 48px; }
+.list-tasks { list-style: none; margin: 0; padding: 0; }
+.list-tasks li { padding-block: 4px; border-top: 1px solid var(--hh-line); }
+.list-tasks label { min-height: 48px; flex: 1; gap: 13px; padding: 6px 6px 6px 0; cursor: pointer; font-size: 16px; line-height: 1.4; font-weight: 570; overflow-wrap: anywhere; }
+.list-tasks input { margin: 0; flex: none; width: 24px; height: 24px; accent-color: var(--hh-accent); }
+.list-completed summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-size: 15px; font-weight: 650; color: var(--hh-accent); }
+.list-completed label span { text-decoration: line-through; color: var(--hh-muted); }
+.list-all-done { gap: 8px; padding: 14px; margin: 0; color: var(--hh-forest); background: var(--hh-sage); font-weight: 660; border-radius: 14px; }
+.lists-empty { justify-items: center; gap: 10px; text-align: center; padding: 28px 8px; display: grid; }
+.lists-empty svg { color: var(--hh-accent); }
+.lists-layout > .lists-empty { grid-column: 1 / -1; padding-block: clamp(36px, 11vw, 92px); }
+.lists-editor { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.lists-editor-actions { justify-content: end; gap: 8px; }
+.lists-error { padding: 12px; background: #fff3e9; border-radius: 14px; font-size: 14px; color: #873527; }
+.lists-error button { border: 0; display: inline-flex; gap: 6px; align-items: center; font-weight: 650; min-height: 44px; color: inherit; background: transparent; }
+@media (min-width: 760px) {
+  .lists-layout { grid-template-columns: minmax(212px, 26%) minmax(0, 1fr); }
+  .lists-picker { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); }
+  .lists-picker button { width: 100%; max-width: none; min-height: 54px; }
 }

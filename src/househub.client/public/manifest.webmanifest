@@ -2,13 +2,13 @@
   "name": "House Hub",
   "short_name": "House Hub",
   "id": "/",
-  "description": "A calm operating dashboard for family life.",
+  "description": "One shared home for family plans, shopping and everyday essentials.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "fullscreen"],
-  "background_color": "#f3efe6",
-  "theme_color": "#f3efe6",
+  "background_color": "#f7f7f2",
+  "theme_color": "#f7f7f2",
   "categories": ["lifestyle", "productivity"],
   "icons": [
     {

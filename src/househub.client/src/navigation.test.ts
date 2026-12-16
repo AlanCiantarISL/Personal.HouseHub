@@ -30,10 +30,9 @@ describe('House Hub navigation', () => {
     expect(navigationGroups.map((group) => group.label)).toEqual(['Daily', 'Family', 'Home & records'])
   })
 
-  it('keeps five mobile shortcuts, with every other page available in the shared menu groups', () => {
+  it('keeps the four everyday mobile shortcuts plus a dedicated menu, with every other page available in the shared menu groups', () => {
     expect(mobileNavigation.map((item) => item.label)).toEqual([
       'Home',
-      'Calendar',
       'Shopping',
       'Inventory',
       'Medicine',

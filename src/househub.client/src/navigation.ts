@@ -56,4 +56,4 @@ export const settingsNavigation: NavigationItem = {
 }
 
 export const allNavigation = [...navigationGroups.flatMap((group) => group.items), settingsNavigation]
-export const mobileNavigation = [home, calendar, shopping, inventory, medicine]
+export const mobileNavigation = [home, shopping, inventory, medicine]
