@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HouseHub.Api.Features.HouseholdData;
+using HouseHub.Api.Features.HouseholdSync;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -74,6 +75,36 @@ public sealed class HouseholdDataEndpointTests
         Assert.Equal(HttpStatusCode.Conflict, staleResponse.StatusCode);
         using var staleProblem = JsonDocument.Parse(await staleResponse.Content.ReadAsStringAsync());
         Assert.Equal(2, staleProblem.RootElement.GetProperty("currentRevision").GetInt64());
+    }
+
+    [Fact]
+    public async Task Cursor_ChangesAfterCommitButNotAStaleOrDuplicatedFirstWrite()
+    {
+        await using var application = new HouseholdDataApiFactory();
+        using var phone = application.CreateClient();
+        using var tablet = application.CreateClient();
+        const string cursor = "/api/household-sync";
+        const string key = "/api/household-data/lists";
+        var before = await phone.GetFromJsonAsync<HouseholdCursor>(cursor);
+        Assert.Empty(before!.Changes);
+        using var created = await tablet.PutAsJsonAsync(key,
+            new { data = new { text = "Private list contents" }, expectedRevision = (long?)null });
+        created.EnsureSuccessStatusCode();
+        foreach (var stale in new long?[] { null, 0, 7 })
+        {
+            using var conflict = await phone.PutAsJsonAsync(key,
+                new { data = Array.Empty<string>(), expectedRevision = stale });
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        }
+        var changes = await phone.GetAsync(cursor);
+        Assert.True(changes.Headers.CacheControl?.NoStore);
+        var json = await changes.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Private list contents", json);
+        var after = await changes.Content.ReadFromJsonAsync<HouseholdCursor>();
+        Assert.Equal(before.Epoch, after!.Epoch);
+        Assert.Equal("lists", Assert.Single(after.Changes).Key);
+        Assert.Equal(1, after.Changes["lists"]);
+        Assert.Contains("Private list contents", await phone.GetStringAsync(key));
     }
 
     [Fact]

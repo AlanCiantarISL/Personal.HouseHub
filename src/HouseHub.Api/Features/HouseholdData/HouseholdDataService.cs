@@ -96,7 +96,7 @@ public sealed class HouseholdDataService(
 
         if (document is null)
         {
-            if (request.ExpectedRevision is > 0)
+            if (request.ExpectedRevision is not (null or 0))
             {
                 throw new HouseholdDataConflictException(key, null);
             }
@@ -112,8 +112,8 @@ public sealed class HouseholdDataService(
         }
         else
         {
-            if (request.ExpectedRevision is not null
-                && request.ExpectedRevision != document.Revision)
+            // Null/zero means "create if absent", never "replace whatever is there".
+            if (request.ExpectedRevision != document.Revision)
             {
                 throw new HouseholdDataConflictException(key, document.Revision);
             }
@@ -133,7 +133,8 @@ public sealed class HouseholdDataService(
                 key,
                 await getCurrentRevisionAsync(key, cancellationToken));
         }
-        catch (DbUpdateException) when (document.Revision == 1)
+        catch (DbUpdateException ex) when (document.Revision == 1
+            && ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
         {
             throw new HouseholdDataConflictException(
                 key,

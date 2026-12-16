@@ -177,7 +177,7 @@ public sealed class MedicineService(
         validate(request);
         var medicine = await getRequiredAsync(id, cancellationToken);
         apply(medicine, request);
-        medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+        touch(medicine);
         await dbContext.SaveChangesAsync(cancellationToken);
         return map(medicine, getToday());
     }
@@ -194,7 +194,7 @@ public sealed class MedicineService(
 
         var medicine = await getRequiredAsync(id, cancellationToken);
         medicine.Status = status;
-        medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+        touch(medicine);
         await dbContext.SaveChangesAsync(cancellationToken);
         return map(medicine, getToday());
     }
@@ -203,14 +203,14 @@ public sealed class MedicineService(
     {
         var medicine = await getRequiredAsync(id, cancellationToken);
         medicine.IsHidden = hidden;
-        medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+        touch(medicine);
         await dbContext.SaveChangesAsync(cancellationToken);
         return map(medicine, getToday());
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        var medicine = await dbContext.Medicines.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        var medicine = await dbContext.Medicines.FindAsync([id], cancellationToken);
         if (medicine is null)
         {
             return false;
@@ -253,7 +253,7 @@ public sealed class MedicineService(
             }
 
             medicine.PhotoUrl = $"{PhotoUrlPrefix}{fileName}";
-            medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+            touch(medicine);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch
@@ -271,7 +271,7 @@ public sealed class MedicineService(
         var medicine = await getRequiredAsync(id, cancellationToken);
         var photoUrl = medicine.PhotoUrl;
         medicine.PhotoUrl = null;
-        medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+        touch(medicine);
         await dbContext.SaveChangesAsync(cancellationToken);
         deleteStoredPhoto(photoUrl);
         return map(medicine, getToday());
@@ -305,7 +305,7 @@ public sealed class MedicineService(
             }
 
             medicine.PrescriptionDocumentUrl = $"{PhotoUrlPrefix}{fileName}";
-            medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+            touch(medicine);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch
@@ -323,15 +323,22 @@ public sealed class MedicineService(
         var medicine = await getRequiredAsync(id, cancellationToken);
         var documentUrl = medicine.PrescriptionDocumentUrl;
         medicine.PrescriptionDocumentUrl = null;
-        medicine.UpdatedAtUtc = timeProvider.GetUtcNow();
+        touch(medicine);
         await dbContext.SaveChangesAsync(cancellationToken);
         deleteStoredPhoto(documentUrl);
         return map(medicine, getToday());
     }
 
     private async Task<Data.Entities.Medicine> getRequiredAsync(Guid id, CancellationToken cancellationToken) =>
-        await dbContext.Medicines.SingleOrDefaultAsync(item => item.Id == id, cancellationToken)
+        await dbContext.Medicines.FindAsync([id], cancellationToken)
         ?? throw new MedicineNotFoundException(id);
+
+    // Keep an edit distinguishable even if two devices save inside the same clock tick.
+    private void touch(Data.Entities.Medicine medicine)
+    {
+        var now = timeProvider.GetUtcNow();
+        medicine.UpdatedAtUtc = now > medicine.UpdatedAtUtc ? now : medicine.UpdatedAtUtc.AddTicks(1);
+    }
 
     private static void apply(Data.Entities.Medicine medicine, SaveMedicineRequest request)
     {

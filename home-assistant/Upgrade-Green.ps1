@@ -12,10 +12,8 @@ function invokeGreen([string]$command) {
     & ssh @sshArguments $command
     if ($LASTEXITCODE -ne 0) { throw "Green command failed: $command" }
 }
-& (Join-Path $PSScriptRoot 'Build-Package.ps1') -PackageDirectory $stage
+& (Join-Path $PSScriptRoot 'Build-Package.ps1') -PackageDirectory $stage -Version $Version
 $source = Join-Path $stage 'househub'
-$manifest = Join-Path $source 'config.yaml'
-(Get-Content $manifest -Raw) -replace 'version: "[^"]+"', "version: `"$Version`"" | Set-Content $manifest -Encoding utf8
 $destination = "\\$GreenAddress\addons\househub"
 # The mirror operation is restricted to app source, never household storage.
 if ($GreenAddress -notmatch '^\d{1,3}(\.\d{1,3}){3}$' -or $destination -ne "\\$GreenAddress\addons\househub") {
@@ -44,4 +42,3 @@ try {
     Write-Warning "Upgrade incomplete. Backup and previous source: $stage. Tailscale and household settings were not overwritten."
     throw
 }
-

@@ -74,6 +74,7 @@ public sealed class HouseHubDbContext(DbContextOptions<HouseHubDbContext> option
         modelBuilder.Entity<Medicine>(entity =>
         {
             entity.HasKey(medicine => medicine.Id);
+            entity.Property(medicine => medicine.UpdatedAtUtc).IsConcurrencyToken();
             entity.Property(medicine => medicine.Name).HasMaxLength(160).IsRequired();
             entity.Property(medicine => medicine.Status)
                 .HasConversion<string>()

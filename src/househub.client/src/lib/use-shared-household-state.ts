@@ -27,7 +27,8 @@ export interface SharedHouseholdStateResult<T> {
   refresh: () => Promise<void>
 }
 
-const defaultPollIntervalMs = 10_000
+// The shell's cursor drives prompt updates; this slow refresh is a fallback.
+const defaultPollIntervalMs = 60_000
 
 export function useSharedHouseholdState<T>(
   key: HouseholdDataKey,
@@ -52,8 +53,17 @@ export function useSharedHouseholdState<T>(
 
   const query = useQuery({
     queryKey,
-    queryFn: () => transportRef.current.get<T>(key),
-    refetchInterval: () => pendingCountRef.current > 0
+    networkMode: 'always',
+    queryFn: async () => {
+      const before = queryClient.getQueryData<HouseholdDataEnvelope<T> | null>(queryKey)
+      const fetched = await transportRef.current.get<T>(key)
+      const current = queryClient.getQueryData<HouseholdDataEnvelope<T> | null>(queryKey)
+      // A slow GET started before our PUT must not roll the visible list back.
+      // A real server restart/restore, on the other hand, may lower revisions.
+      return current && current !== before && current.revision > (fetched?.revision ?? 0)
+        ? current : fetched
+    },
+    refetchInterval: (query) => pendingCountRef.current > 0 || (query.state.status === 'error' && !navigator.onLine)
       ? false
       : options.pollIntervalMs === false
         ? false
@@ -63,8 +73,6 @@ export function useSharedHouseholdState<T>(
 
   useEffect(() => {
     if (query.data === undefined) return
-    if (query.data === null && confirmedRef.current !== null) return
-    if (query.data && confirmedRef.current && query.data.revision < confirmedRef.current.revision) return
     confirmedRef.current = query.data
     if (pendingCountRef.current === 0) {
       const next = query.data?.data ?? fallbackRef.current
@@ -103,6 +111,8 @@ export function useSharedHouseholdState<T>(
       } catch (error) {
         if (!(error instanceof HouseholdDataConflictError)) throw error
         confirmedRef.current = await transportRef.current.get<T>(key)
+        // A whole-document replacement cannot be safely rebased on someone else's edits.
+        if (typeof update !== 'function') throw error
         return commit(confirmedRef.current)
       }
     }
@@ -123,6 +133,8 @@ export function useSharedHouseholdState<T>(
     return result
 
     function acceptSavedRecord(saved: HouseholdDataEnvelope<T>, savedSequence: number) {
+      const cached = queryClient.getQueryData<HouseholdDataEnvelope<T> | null>(queryKey)
+      if (cached && cached.revision > saved.revision) saved = cached
       confirmedRef.current = saved
       queryClient.setQueryData(queryKey, saved)
       if (savedSequence === latestSequenceRef.current) {

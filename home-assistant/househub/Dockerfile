@@ -16,7 +16,7 @@ COPY --from=client-build /src/client/dist src/HouseHub.Api/wwwroot/
 RUN dotnet publish src/HouseHub.Api/HouseHub.Api.csproj -c Release --arch $TARGETARCH --self-contained false -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-ARG BUILD_VERSION=0.1.0
+ARG BUILD_VERSION=0.2.0
 ARG BUILD_ARCH
 LABEL io.hass.version="${BUILD_VERSION}" io.hass.type="app" io.hass.arch="${BUILD_ARCH}"
 RUN apt-get update && apt-get install -y --no-install-recommends jq curl \
@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends jq curl \
 WORKDIR /app
 COPY --from=api-build /app/publish .
 COPY run.sh /run.sh
-RUN chmod 755 /run.sh
-ENV ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_HTTP_PORTS=8080
+RUN sed -i 's/\r$//' /run.sh && chmod 755 /run.sh
+ENV ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_HTTP_PORTS=8080 HOUSEHUB_PREVIEW=0
 EXPOSE 8080
 ENTRYPOINT ["/run.sh"]

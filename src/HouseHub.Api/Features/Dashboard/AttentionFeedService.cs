@@ -2,7 +2,7 @@ using System.Text.Json;
 using HouseHub.Api.Data;
 using HouseHub.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
-using MedicineEntity = HouseHub.Api.Data.Entities.Medicine;
+using HouseHub.Api.Features.Medicine;
 
 namespace HouseHub.Api.Features.Dashboard;
 
@@ -17,17 +17,20 @@ public sealed class AttentionFeedService(
         CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().Date);
-        var medicinesTask = dbContext.Medicines.AsNoTracking().ToArrayAsync(cancellationToken);
-        var documentsTask = dbContext.HouseholdDataDocuments
+        var overview = await MedicineOverview.GetAsync(dbContext, timeProvider, cancellationToken);
+        var documents = await dbContext.HouseholdDataDocuments
             .AsNoTracking()
             .Where(document => HouseholdKeys.Contains(document.Key))
             .ToArrayAsync(cancellationToken);
 
-        await Task.WhenAll(medicinesTask, documentsTask);
-
         var items = new List<AttentionItem>();
-        addMedicineAttention(items, await medicinesTask, today);
-        foreach (var document in await documentsTask)
+        if (overview.ReviewCount > 0)
+        {
+            items.Add(new AttentionItem("medicine-review", "medicine",
+                overview.ReviewCount == 1 ? "1 item to check" : $"{overview.ReviewCount} items to check",
+                "Open the medicine cabinet in Parent Mode.", "info", "/medicine"));
+        }
+        foreach (var document in documents)
         {
             addHouseholdDocumentAttention(items, document, today);
         }
@@ -37,63 +40,6 @@ public sealed class AttentionFeedService(
             .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
             .Take(12)
             .ToArray();
-    }
-
-    private static void addMedicineAttention(
-        ICollection<AttentionItem> items,
-        IReadOnlyList<MedicineEntity> medicines,
-        DateOnly today)
-    {
-        foreach (var medicine in medicines
-                     .Where(medicine => medicine.Status is MedicineStatus.Low or MedicineStatus.Finished)
-                     .OrderByDescending(medicine => medicine.Status)
-                     .Take(3))
-        {
-            var finished = medicine.Status == MedicineStatus.Finished;
-            items.Add(new AttentionItem(
-                $"medicine-stock-{medicine.Id:N}",
-                "medicine",
-                finished ? $"{medicine.Name} is finished" : $"{medicine.Name} is running low",
-                finished
-                    ? "Check whether it should be added to the pharmacy list."
-                    : "There may not be enough left for the next time it is needed.",
-                finished ? "warning" : "info",
-                "/medicine"));
-        }
-
-        foreach (var medicine in medicines)
-        {
-            addMedicineDate(items, medicine, medicine.DiscardAfterDate, "discard", "Discard", today, 14);
-            addMedicineDate(items, medicine, medicine.ManufacturerExpiryDate, "expiry", "Expiry", today, 30);
-        }
-    }
-
-    private static void addMedicineDate(
-        ICollection<AttentionItem> items,
-        MedicineEntity medicine,
-        DateOnly? date,
-        string suffix,
-        string label,
-        DateOnly today,
-        int upcomingDays)
-    {
-        if (date is null || date > today.AddDays(upcomingDays)) return;
-
-        var days = date.Value.DayNumber - today.DayNumber;
-        var title = days switch
-        {
-            < 0 => $"{medicine.Name} passed its {label.ToLowerInvariant()} date",
-            0 => $"{medicine.Name}: {label.ToLowerInvariant()} today",
-            1 => $"{medicine.Name}: {label.ToLowerInvariant()} tomorrow",
-            _ => $"{medicine.Name}: {label.ToLowerInvariant()} in {days} days"
-        };
-        items.Add(new AttentionItem(
-            $"medicine-{suffix}-{medicine.Id:N}",
-            "medicine",
-            title,
-            date.Value.ToString("d MMMM yyyy"),
-            days <= 1 ? "warning" : "info",
-            "/medicine"));
     }
 
     private static void addHouseholdDocumentAttention(

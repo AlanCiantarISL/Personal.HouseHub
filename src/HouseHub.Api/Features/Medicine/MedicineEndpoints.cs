@@ -1,14 +1,12 @@
-using HouseHub.Api.Features.ParentMode;
-
 namespace HouseHub.Api.Features.Medicine;
 
 public static class MedicineEndpoints
 {
-    private const string ParentModeHeader = "X-Parent-Mode";
-
     public static IEndpointRouteBuilder MapMedicineEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var medicines = endpoints.MapGroup("/medicines");
+        endpoints.MapGet("/medicines/summary", MedicineOverview.GetAsync);
+        var medicines = endpoints.MapGroup("/medicines")
+            .AddEndpointFilter(MedicineAccess.RequireParent);
 
         medicines.MapGet("/", async (
             IMedicineService service,
@@ -28,16 +26,9 @@ public static class MedicineEndpoints
 
         medicines.MapPost("/", async (
             SaveMedicineRequest command,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 var medicine = await service.CreateAsync(command, cancellationToken);
@@ -52,16 +43,9 @@ public static class MedicineEndpoints
         medicines.MapPut("/{id:guid}", async (
             Guid id,
             SaveMedicineRequest command,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 return Results.Ok(await service.UpdateAsync(id, command, cancellationToken));
@@ -79,16 +63,9 @@ public static class MedicineEndpoints
         medicines.MapPatch("/{id:guid}/status", async (
             Guid id,
             UpdateMedicineStatusRequest command,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 return Results.Ok(await service.UpdateStatusAsync(id, command.Status, cancellationToken));
@@ -106,12 +83,9 @@ public static class MedicineEndpoints
         medicines.MapPatch("/{id:guid}/hidden", async (
             Guid id,
             UpdateMedicineHiddenRequest command,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode)) return parentModeRequired();
             try
             {
                 return Results.Ok(await service.UpdateHiddenAsync(id, command.Hidden, cancellationToken));
@@ -124,16 +98,9 @@ public static class MedicineEndpoints
 
         medicines.MapDelete("/{id:guid}", async (
             Guid id,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             return await service.DeleteAsync(id, cancellationToken)
                 ? Results.NoContent()
                 : Results.Problem("Medicine was not found.", statusCode: StatusCodes.Status404NotFound);
@@ -142,15 +109,9 @@ public static class MedicineEndpoints
         medicines.MapPut("/{id:guid}/photo", async (
             Guid id,
             HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 var medicine = await service.UpdatePhotoAsync(
@@ -177,16 +138,9 @@ public static class MedicineEndpoints
 
         medicines.MapDelete("/{id:guid}/photo", async (
             Guid id,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 return Results.Ok(await service.DeletePhotoAsync(id, cancellationToken));
@@ -200,15 +154,9 @@ public static class MedicineEndpoints
         medicines.MapPut("/{id:guid}/prescription", async (
             Guid id,
             HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 return Results.Ok(await service.UpdatePrescriptionAsync(
@@ -234,16 +182,9 @@ public static class MedicineEndpoints
 
         medicines.MapDelete("/{id:guid}/prescription", async (
             Guid id,
-            HttpRequest request,
-            IParentModeService parentMode,
             IMedicineService service,
             CancellationToken cancellationToken) =>
         {
-            if (!hasParentMode(request, parentMode))
-            {
-                return parentModeRequired();
-            }
-
             try
             {
                 return Results.Ok(await service.DeletePrescriptionAsync(id, cancellationToken));
@@ -256,14 +197,6 @@ public static class MedicineEndpoints
 
         return endpoints;
     }
-
-    private static bool hasParentMode(HttpRequest request, IParentModeService parentMode) =>
-        request.Headers.TryGetValue(ParentModeHeader, out var token)
-        && token.Count == 1
-        && parentMode.ValidateAndTouch(token.ToString()) is not null;
-
-    private static IResult parentModeRequired() =>
-        Results.Problem("Parent Mode is required.", statusCode: StatusCodes.Status401Unauthorized);
 
     private static IResult notFound(MedicineNotFoundException exception) =>
         Results.Problem(exception.Message, statusCode: StatusCodes.Status404NotFound);

@@ -77,6 +77,20 @@ public sealed class BarcodeLookupServiceTests
     }
 
     [Fact]
+    public async Task Preview_DoesNotSendUnknownBarcodesToProviders()
+    {
+        await using var fixture = await BarcodeServiceFixture.CreateAsync(allowExternal: false);
+        var result = await fixture.Service.LookupAsync("5053990183197", CancellationToken.None);
+
+        Assert.Equal(BarcodeLookupStatuses.NotFound, result.Status);
+        Assert.Empty(result.Providers);
+        Assert.Single(result.Warnings);
+        Assert.Equal(0, fixture.OpenFoodFacts.CallCount);
+        Assert.Equal(0, fixture.UpcItemDb.CallCount);
+        Assert.Equal(0, fixture.ImageCache.CallCount);
+    }
+
+    [Fact]
     public async Task UpcItemDbIsUsedOnlyAfterOpenFoodFactsMisses()
     {
         var openFoodFacts = new FakeOpenFoodFactsClient(
@@ -197,7 +211,8 @@ public sealed class BarcodeLookupServiceTests
             MemoryCache memoryCache,
             FakeOpenFoodFactsClient openFoodFacts,
             FakeUpcItemDbClient upcItemDb,
-            FakeImageCache imageCache)
+            FakeImageCache imageCache,
+            bool allowExternal)
         {
             this.connection = connection;
             this.memoryCache = memoryCache;
@@ -211,7 +226,7 @@ public sealed class BarcodeLookupServiceTests
                 upcItemDb,
                 new FakeBarcodeLookupClient(),
                 // No API key, so the service skips the Barcode Lookup provider entirely.
-                Microsoft.Extensions.Options.Options.Create(new BarcodeLookupOptions()),
+                Microsoft.Extensions.Options.Options.Create(new BarcodeLookupOptions { AllowExternal = allowExternal }),
                 imageCache,
                 memoryCache);
         }
@@ -225,7 +240,8 @@ public sealed class BarcodeLookupServiceTests
         public static async Task<BarcodeServiceFixture> CreateAsync(
             FakeOpenFoodFactsClient? openFoodFacts = null,
             FakeUpcItemDbClient? upcItemDb = null,
-            FakeImageCache? imageCache = null)
+            FakeImageCache? imageCache = null,
+            bool allowExternal = true)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -243,7 +259,8 @@ public sealed class BarcodeLookupServiceTests
                 upcItemDb ?? new FakeUpcItemDbClient(
                     BarcodeProviderLookupResult.NotFound()),
                 imageCache ?? new FakeImageCache(
-                    new BarcodeProductImageResult(null, null)));
+                    new BarcodeProductImageResult(null, null)),
+                allowExternal);
         }
 
         public async ValueTask DisposeAsync()

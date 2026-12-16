@@ -8,6 +8,7 @@ namespace HouseHub.Api.Features.ParentMode;
 public interface IParentModeService
 {
     ParentModeSession? Unlock(string pin);
+    bool IsActive(string token);
     ParentModeSession? ValidateAndTouch(string token);
     void Lock(string token);
 }
@@ -22,7 +23,8 @@ public sealed class ParentModeService(
 
     public ParentModeSession? Unlock(string pin)
     {
-        if (!pinsMatch(pin, options.Value.Pin))
+        if (string.IsNullOrWhiteSpace(pin) || string.IsNullOrWhiteSpace(options.Value.Pin)
+            || !pinsMatch(pin, options.Value.Pin))
         {
             return null;
         }
@@ -34,22 +36,26 @@ public sealed class ParentModeService(
         return new ParentModeSession(token, expiresAt);
     }
 
+    // Background reads must not turn a shared iPad into a permanently unlocked session.
+    public bool IsActive(string token) =>
+        sessions.TryGetValue(token, out var expiresAt) && expiresAt > timeProvider.GetUtcNow();
+
     public ParentModeSession? ValidateAndTouch(string token)
     {
-        if (!sessions.TryGetValue(token, out var expiresAt))
+        while (sessions.TryGetValue(token, out var expiresAt))
         {
-            return null;
-        }
+            if (expiresAt <= timeProvider.GetUtcNow())
+            {
+                sessions.TryRemove(new KeyValuePair<string, DateTimeOffset>(token, expiresAt));
+                return null;
+            }
 
-        if (expiresAt <= timeProvider.GetUtcNow())
-        {
-            sessions.TryRemove(token, out _);
-            return null;
+            // A simultaneous lock must win over the renewal.
+            var renewedExpiry = getNewExpiry();
+            if (sessions.TryUpdate(token, renewedExpiry, expiresAt))
+                return new ParentModeSession(token, renewedExpiry);
         }
-
-        var renewedExpiry = getNewExpiry();
-        sessions[token] = renewedExpiry;
-        return new ParentModeSession(token, renewedExpiry);
+        return null;
     }
 
     public void Lock(string token) => sessions.TryRemove(token, out _);
@@ -62,7 +68,7 @@ public sealed class ParentModeService(
         var now = timeProvider.GetUtcNow();
         foreach (var session in sessions.Where(session => session.Value <= now))
         {
-            sessions.TryRemove(session.Key, out _);
+            sessions.TryRemove(session);
         }
     }
 
@@ -73,4 +79,3 @@ public sealed class ParentModeService(
         return CryptographicOperations.FixedTimeEquals(providedHash, configuredHash);
     }
 }
-

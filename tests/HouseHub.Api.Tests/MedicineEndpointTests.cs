@@ -58,6 +58,8 @@ public sealed class MedicineEndpointTests
         using var photoContent = new ByteArrayContent(
             [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
         photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        using var lockedClient = application.CreateClient();
+        client.DefaultRequestHeaders.IfMatch.ParseAdd(JsonSerializer.Serialize(created.UpdatedAtUtc));
         var photoResponse = await client.PutAsync($"/api/medicines/{created.Id}/photo", photoContent);
         photoResponse.EnsureSuccessStatusCode();
         var withPhoto = await photoResponse.Content.ReadFromJsonAsync<MedicineDto>(JsonOptions);
@@ -68,6 +70,11 @@ public sealed class MedicineEndpointTests
 
         using var prescriptionContent = new ByteArrayContent("%PDF-1.4\n"u8.ToArray());
         prescriptionContent.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        Assert.True(storedPhotoResponse.Headers.CacheControl?.NoStore);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await lockedClient.GetAsync(withPhoto.PhotoUrl)).StatusCode);
+
+        client.DefaultRequestHeaders.IfMatch.Clear();
+        client.DefaultRequestHeaders.IfMatch.ParseAdd(JsonSerializer.Serialize(withPhoto.UpdatedAtUtc));
         var prescriptionResponse = await client.PutAsync($"/api/medicines/{created.Id}/prescription", prescriptionContent);
         prescriptionResponse.EnsureSuccessStatusCode();
         var withPrescription = await prescriptionResponse.Content.ReadFromJsonAsync<MedicineDto>(JsonOptions);
@@ -76,6 +83,13 @@ public sealed class MedicineEndpointTests
         Assert.Equal(HttpStatusCode.OK, storedPrescriptionResponse.StatusCode);
         Assert.Equal("application/pdf", storedPrescriptionResponse.Content.Headers.ContentType?.MediaType);
 
+        Assert.Equal(HttpStatusCode.Unauthorized, (await lockedClient.GetAsync(withPrescription.PrescriptionDocumentUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.PreconditionFailed,
+            (await client.DeleteAsync($"/api/medicines/{created.Id}/photo")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(withPhoto.PhotoUrl)).StatusCode);
+
+        client.DefaultRequestHeaders.IfMatch.Clear();
+        client.DefaultRequestHeaders.IfMatch.ParseAdd(JsonSerializer.Serialize(withPrescription.UpdatedAtUtc));
         var deleteResponse = await client.DeleteAsync($"/api/medicines/{created.Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(withPhoto.PhotoUrl)).StatusCode);
@@ -95,6 +109,55 @@ public sealed class MedicineEndpointTests
         var response = await client.PostAsync("/api/medicines", content);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cabinet_ShowsOnlyCountsOutsideParentModeAndChecksConcurrentDeviceEdits()
+    {
+        await using var application = new MedicineApiFactory();
+        using var phone = application.CreateClient();
+        using var tablet = application.CreateClient();
+        foreach (var client in new[] { phone, tablet })
+        {
+            var unlock = await client.PostAsJsonAsync("/api/parent-mode/unlock", new { pin = "1357" });
+            var session = await unlock.Content.ReadFromJsonAsync<ParentSessionResponse>();
+            client.DefaultRequestHeaders.Add("X-Parent-Mode", session!.Token);
+        }
+
+        const string privateName = "TestPrivateLabel";
+        var created = await phone.PostAsync("/api/medicines", jsonContent(validRequest() with
+        {
+            Name = privateName, Status = MedicineStatus.Low, ManufacturerExpiryDate = new DateOnly(2020, 1, 1)
+        }));
+        var record = (await created.Content.ReadFromJsonAsync<MedicineDto>(JsonOptions))!;
+        var path = $"/api/medicines/{record.Id}";
+        var oldTag = JsonSerializer.Serialize(record.UpdatedAtUtc);
+        Assert.Equal(HttpStatusCode.PreconditionRequired, (await tablet.DeleteAsync(path)).StatusCode);
+        phone.DefaultRequestHeaders.IfMatch.ParseAdd(oldTag);
+        tablet.DefaultRequestHeaders.IfMatch.ParseAdd(oldTag);
+        var saved = await phone.PatchAsJsonAsync(path + "/status", new { status = "Finished" });
+        saved.EnsureSuccessStatusCode();
+        var stale = await tablet.PutAsync(path, jsonContent(validRequest()));
+        Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await tablet.DeleteAsync(path)).StatusCode);
+        var current = await tablet.GetFromJsonAsync<MedicineDto>(path, JsonOptions);
+        Assert.Equal(MedicineStatus.Finished, current!.Status);
+        Assert.Equal(privateName, current.Name);
+
+        (await tablet.PostAsync("/api/parent-mode/lock", null)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await tablet.GetAsync("/api/medicines")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await tablet.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await phone.GetAsync(path)).StatusCode);
+        var summary = await tablet.GetFromJsonAsync<MedicineOverview>("/api/medicines/summary");
+        Assert.Equal(new MedicineOverview(1, 1, 0, 1), summary);
+        foreach (var route in new[] { "/api/search?q=TestPrivate", "/api/medicines/summary", "/api/household-sync" })
+            Assert.DoesNotContain(privateName, await tablet.GetStringAsync(route));
+
+        phone.DefaultRequestHeaders.IfMatch.Clear();
+        phone.DefaultRequestHeaders.IfMatch.ParseAdd(JsonSerializer.Serialize(current.UpdatedAtUtc));
+        (await phone.PatchAsJsonAsync(path + "/hidden", new { hidden = true })).EnsureSuccessStatusCode();
+        Assert.Equal(new MedicineOverview(0, 0, 0, 0),
+            await tablet.GetFromJsonAsync<MedicineOverview>("/api/medicines/summary"));
     }
 
     private static JsonContent jsonContent<T>(T value) => JsonContent.Create(value, options: JsonOptions);
