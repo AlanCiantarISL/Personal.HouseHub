@@ -1,0 +1,686 @@
+.shopping-page { padding-bottom: 20px; }
+.shopping-heading { margin-bottom: 18px; }
+
+.shopping-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 780;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.shopping-back:hover { text-decoration: underline; }
+
+/* Group and destination pickers: big, thumb-sized targets. */
+.shop-choices { display: grid; gap: 12px; }
+
+.shop-choice {
+  min-height: 88px;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.shop-choice:hover { background: #fffefa; }
+.shop-choice:active { box-shadow: 3px 3px 0 rgba(28, 29, 26, 0.12); transform: translate(2px, 2px); }
+
+.shop-choice__mark {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+  background: var(--ink);
+  border: 2px solid var(--line);
+}
+
+/* Brand logos sit on white so their own colours read properly. */
+.shop-choice__mark--logo { padding: 5px; background: white; }
+.shop-choice__mark--logo img { width: 100%; height: 100%; object-fit: contain; }
+
+.shop-choice__body { min-width: 0; }
+.shop-choice__body strong { display: block; font-size: 17px; }
+.shop-choice__body small { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; line-height: 1.4; }
+.shop-choice > svg { color: var(--ink-soft); }
+
+.shopping-footnote { margin: 20px 0 0; color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.shopping-footnote a { color: var(--accent); font-weight: 700; }
+.shopping-footnote a:hover { text-decoration: underline; }
+
+/* The in-shop list. */
+.shopping-page--list {
+  /* Both header bars stick, so every sticky offset below is derived from these.
+     Each includes its own bottom border. */
+  --store-bar-height: 62px;
+  --store-modes-height: 48px;
+  padding-bottom: 28px;
+}
+
+.store-bar {
+  position: sticky;
+  top: 0;
+  z-index: 14;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: -22px -14px 0;
+  padding: 8px 10px;
+  color: var(--paper);
+  background: var(--ink);
+  border-bottom: 2px solid var(--line);
+}
+
+.store-bar h1 { margin: 0; font-size: 17px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-bar__back,
+.store-bar__action {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.store-bar__back:hover,
+.store-bar__action:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.34); }
+.store-bar__action:disabled { opacity: 0.38; cursor: default; }
+.store-bar__actions { display: flex; gap: 2px; }
+
+.store-summary {
+  margin: 0 -14px 0;
+  padding: 9px 15px;
+  color: var(--ink-soft);
+  background: var(--canvas-deep);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.store-groups { margin: 0 -14px; }
+
+.aisle-group__bar {
+  position: sticky;
+  top: calc(var(--store-bar-height) + var(--store-modes-height));
+  z-index: 8;
+  margin: 0;
+  padding: 9px 15px;
+  color: var(--paper);
+  background: var(--ink);
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 780;
+  letter-spacing: 0.05em;
+}
+
+.aisle-group__bar--other { color: var(--ink); background: var(--canvas-deep); border-bottom: 1px solid var(--line); }
+.aisle-group__bar em {
+  display: block;
+  margin-top: 3px;
+  color: var(--accent-dark);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+/* To buy / Browse aisles switch. */
+.store-modes {
+  position: sticky;
+  top: var(--store-bar-height);
+  z-index: 13;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 -14px;
+  background: var(--paper);
+  border-bottom: 2px solid var(--line);
+}
+
+.store-modes button {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--line-soft);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.store-modes button:last-child { border-right: 0; }
+.store-modes button span {
+  padding: 2px 6px;
+  color: var(--ink);
+  background: var(--canvas-deep);
+  border: 1px solid var(--line-soft);
+  font-size: 9px;
+}
+
+.store-modes button.is-active { color: var(--ink); background: var(--canvas-deep); box-shadow: inset 0 -3px 0 var(--accent); }
+.store-modes button.is-active span { color: white; background: var(--accent); border-color: var(--accent); }
+
+/* Browse the catalogue by aisle. */
+.browse__search {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  margin: 0 -14px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.browse__search > svg { justify-self: center; color: var(--ink-soft); }
+.browse__search input { min-height: 48px; min-width: 0; padding: 8px 6px; background: transparent; border: 0; outline: 0; font-size: 13px; }
+.browse__search button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-soft); background: transparent; border: 0; cursor: pointer; }
+
+.browse-row { display: grid; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+
+.browse-row__main {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 12px 8px 15px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.browse-row__emoji { width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; font-size: 20px; background: var(--canvas); border: 1px solid var(--line-soft); }
+.browse-row__emoji img { width: 100%; height: 100%; object-fit: cover; }
+.browse-row__body { min-width: 0; }
+.browse-row__body strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse-row__body small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 9px; }
+.browse-row__action { display: grid; place-items: center; width: 30px; height: 30px; color: var(--ink-soft); border: 1.5px solid var(--line-soft); }
+
+.browse-row.is-on-list { background: #eef5f0; }
+.browse-row.is-on-list .browse-row__action { color: white; background: var(--green); border-color: var(--green); }
+.browse-row.is-on-list .browse-row__body strong { color: var(--green); }
+
+.browse-row__place { padding: 0 15px 10px 64px; }
+.browse-row__place select { width: 100%; min-height: 40px; padding: 6px 9px; background: white; border: 1.5px solid var(--line-soft); font-size: 11px; }
+
+.shopping-row.is-unplaced .shopping-row__more { color: var(--accent); }
+
+/* Confirming what actually went in the trolley, and therefore into stock. */
+.shopping-row.is-buying { background: #fdf6e9; box-shadow: inset 4px 0 0 var(--yellow); }
+
+/* A bottom sheet rather than an inline block: reachable one-handed, and outside the row's
+   exit animation so it can never be caught in a list reflow. */
+.buy-prompt {
+  position: fixed;
+  z-index: 40;
+  /* Clear the status bar and the mobile nav, matching the workspace padding in index.css. */
+  inset: auto 0 calc(68px + var(--status-bar-height) + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 2px solid var(--line);
+  box-shadow: 0 -10px 0 rgba(20, 20, 18, 0.14);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .buy-prompt { animation: buy-prompt-in 0.16s ease-out; }
+}
+
+@keyframes buy-prompt-in {
+  from { transform: translateY(22px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.buy-prompt__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.buy-prompt__header .eyebrow { margin-bottom: 3px; }
+.buy-prompt__header strong { font-size: 17px; }
+.buy-prompt__header button { width: 40px; height: 40px; display: grid; place-items: center; background: transparent; border: 1px solid var(--line-soft); cursor: pointer; }
+
+.buy-prompt__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 11px; }
+.buy-prompt__label { display: block; margin-bottom: 5px; color: var(--ink-soft); font-size: 9px; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; }
+.buy-prompt__label small { font-size: 8px; font-weight: 600; text-transform: none; }
+
+.buy-prompt__stepper { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; border: 1.5px solid var(--line); background: white; }
+.buy-prompt__stepper button { display: grid; place-items: center; min-height: 44px; background: var(--canvas); border: 0; cursor: pointer; }
+.buy-prompt__stepper button:first-child { border-right: 1.5px solid var(--line); }
+.buy-prompt__stepper button:last-child { border-left: 1.5px solid var(--line); }
+.buy-prompt__stepper button:hover { background: var(--canvas-deep); }
+.buy-prompt__stepper input { min-width: 0; min-height: 44px; padding: 4px; background: transparent; border: 0; outline: 0; font-size: 16px; font-weight: 700; text-align: center; }
+
+.buy-prompt__fields label input[type='date'] { width: 100%; min-width: 0; min-height: 48px; padding: 8px 10px; background: white; border: 1.5px solid var(--line); }
+
+.buy-prompt__effect { margin: 0; color: var(--green); font-size: 11px; font-weight: 700; }
+.buy-prompt__confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  color: white;
+  background: var(--green);
+  border: 1.5px solid var(--green);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.buy-prompt__confirm:hover { background: #265c45; }
+
+@media (max-width: 400px) {
+  .buy-prompt__fields { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 761px) {
+  .buy-prompt { left: auto; width: min(420px, 100%); margin-right: 16px; border: 2px solid var(--line); box-shadow: var(--shadow); }
+}
+
+/* The mobile nav is gone at this width, so only the status bar needs clearing. */
+@media (min-width: 1081px) {
+  .buy-prompt { bottom: calc(var(--status-bar-height) + 16px); }
+}
+
+/* Scanner outcome. */
+
+.aisle-group__lines,
+.crossed-off ul { margin: 0; padding: 0; list-style: none; }
+
+.shopping-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px;
+  align-items: stretch;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.shopping-row__main {
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px 10px 15px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.shopping-row__mark {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--line);
+  background: white;
+}
+
+.shopping-row__name { min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.shopping-row__name em { margin-left: 7px; color: var(--ink-soft); font-size: 11px; font-style: normal; font-weight: 700; }
+
+.shopping-row__more {
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line-soft);
+  cursor: pointer;
+}
+
+.shopping-row__more:hover { color: var(--ink); background: var(--canvas); }
+
+.shopping-row.is-checked { background: #f6f3ec; }
+.shopping-row.is-checked .shopping-row__name { color: var(--ink-soft); text-decoration: line-through; }
+.shopping-row.is-checked .shopping-row__mark { background: var(--green); border-color: var(--green); }
+
+.store-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  margin: 12px -14px 0;
+  background: var(--paper);
+  border-top: 2px solid var(--line);
+  border-bottom: 2px solid var(--line);
+}
+
+.store-add input { min-height: 54px; min-width: 0; padding: 10px 15px; background: transparent; border: 0; outline: 0; font-size: 14px; }
+.store-add button {
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+  background: var(--accent);
+  border: 0;
+  border-left: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.store-add button:disabled { color: var(--ink-soft); background: var(--canvas-deep); cursor: default; }
+
+.crossed-off { margin: 22px -14px 0; }
+.crossed-off > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 15px;
+  border-bottom: 1px solid var(--line);
+}
+
+.crossed-off h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); font-size: 11px; font-weight: 780; letter-spacing: 0.05em; text-transform: uppercase; }
+.crossed-off h2 span { padding: 2px 7px; color: var(--ink); background: var(--canvas-deep); border: 1px solid var(--line-soft); font-size: 9px; }
+.crossed-off > header button { padding: 7px 11px; color: var(--accent); background: transparent; border: 1px solid var(--accent); cursor: pointer; font-size: 10px; font-weight: 750; }
+.crossed-off > header button:hover { color: white; background: var(--accent); }
+
+.store-empty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  margin: 26px 0;
+  padding: 34px 22px;
+  color: var(--ink-soft);
+  text-align: center;
+  background: var(--paper);
+  border: 2px dashed var(--line-soft);
+}
+
+.store-empty strong { color: var(--ink); font-size: 14px; }
+.store-empty small { font-size: 10px; line-height: 1.5; }
+.store-empty .button { margin-top: 8px; }
+
+/* What the product actually looks like, for picking it off a shelf of near-identical packets. */
+.product-hero {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 13px;
+  background: var(--canvas);
+  border: 1px solid var(--line-soft);
+}
+
+.product-hero__image {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: white;
+  border: 1.5px solid var(--line);
+}
+
+/* Absolutely positioned rather than sized at 100%: as a centred grid item the percentage
+   height does not resolve, and tall product shots overflow their box. */
+.product-hero__image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: white; }
+.product-hero__image > span { font-size: 46px; line-height: 1; }
+
+.product-hero__image--tappable { padding: 0; cursor: zoom-in; }
+.product-hero__zoom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: white;
+  background: var(--ink);
+  border-top: 1.5px solid var(--line);
+  border-left: 1.5px solid var(--line);
+}
+
+/* Above the drawer's own backdrop, which sits at 100. */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  /* Definite tracks, so the image's max-width/height percentages actually resolve against the
+     screen. With auto tracks they are circular and a tall photo overflows the viewport. */
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  background: rgba(16, 16, 15, 0.94);
+  cursor: zoom-out;
+}
+
+.photo-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: white;
+  border: 2px solid var(--line);
+}
+
+.photo-lightbox__hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  color: #f4f1e8;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 10px;
+  font-weight: 700;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .photo-lightbox { animation: lightbox-in 0.14s ease-out; }
+}
+
+@keyframes lightbox-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.product-hero__body { min-width: 0; display: grid; gap: 5px; align-content: start; }
+.product-hero__body strong { font-size: 16px; line-height: 1.25; }
+.product-hero__body small { color: var(--ink-soft); font-size: 10px; line-height: 1.4; }
+
+.product-hero__stock {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 4px 8px;
+  color: var(--green);
+  background: #e5f1ea;
+  border: 1px solid var(--green);
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.product-hero__stock--none { color: var(--ink-soft); background: #efebe2; border-color: #b7b2a8; font-weight: 650; }
+.product-hero__note { color: #857f73; font-style: italic; }
+
+@media (max-width: 420px) {
+  .product-hero { grid-template-columns: 94px minmax(0, 1fr); gap: 11px; }
+  .product-hero__image { width: 94px; height: 94px; }
+  .product-hero__image span { font-size: 38px; }
+}
+
+.shopping-sheet__body { display: grid; gap: 16px; padding: 4px 0 8px; }
+.shopping-sheet__rename { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.shopping-sheet__rename .field { min-width: 0; }
+.shopping-sheet__rename > .button { min-height: 42px; }
+.shopping-sheet__rename > .form-hint { grid-column: 1 / -1; margin-top: -2px; }
+.shopping-sheet__note { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.shopping-sheet__section { display: grid; gap: 11px; padding: 12px; background: var(--canvas); border: 1px solid var(--line-soft); }
+.shopping-sheet__section-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.shopping-sheet__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.shopping-sheet__link:hover { text-decoration: underline; }
+.shopping-sheet__actions { display: flex; justify-content: space-between; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+
+/* Scanner outcome. */
+.scan-success { display: grid; justify-items: center; gap: 9px; padding: 26px 18px 8px; text-align: center; }
+.scan-success__mark {
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--green);
+  border: 2px solid var(--line);
+}
+
+.scan-success h3 { margin: 4px 0 0; font-size: 19px; }
+.scan-success p { margin: 0; color: var(--ink-soft); font-size: 11px; }
+.scan-success .inventory-scanner__actions { margin-top: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scan-success__mark { animation: scan-pop 0.28s ease-out; }
+}
+
+@keyframes scan-pop {
+  from { transform: scale(0.72); }
+  60% { transform: scale(1.07); }
+  to { transform: scale(1); }
+}
+
+/* Condensed in-shop add form. */
+.quick-add { display: grid; gap: 13px; }
+.quick-add .eyebrow { display: flex; align-items: center; gap: 6px; margin-bottom: 0; }
+.quick-add h3 { margin: 0; font-size: 18px; }
+.quick-add__intro { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.quick-add__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 11px; }
+
+.quick-add__photo { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 13px; }
+.quick-add__thumb {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ink-soft);
+  background: var(--canvas);
+  border: 1.5px solid var(--line-soft);
+}
+
+.quick-add__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.quick-add__photo-actions { display: grid; justify-items: start; gap: 6px; }
+.quick-add__clear { display: inline-flex; align-items: center; gap: 4px; padding: 0; color: var(--accent); background: transparent; border: 0; cursor: pointer; font-size: 10px; font-weight: 700; }
+.quick-add__source { color: var(--ink-soft); font-size: 9px; }
+
+/* In-shop search. */
+.shopping-search__body { display: grid; gap: 13px; }
+.shopping-search__freetext {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 13px;
+  color: var(--accent);
+  background: white;
+  border: 1.5px dashed var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.shopping-search__results { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-soft); }
+.shopping-search__results li { border-bottom: 1px solid var(--line-soft); }
+.shopping-search__results button {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 4px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.shopping-search__results button:hover { background: var(--canvas); }
+.shopping-search__emoji { font-size: 22px; text-align: center; }
+.shopping-search__results strong { display: block; font-size: 13px; }
+.shopping-search__results small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 9px; }
+.shopping-search__results > svg { color: var(--ink-soft); }
+.shopping-search__none { padding: 16px 4px; color: var(--ink-soft); font-size: 10px; }
+
+/*
+ * Immersive store screen. In a shop the shell's search bar, household status bar and tab bar are
+ * all noise, so the list takes the whole phone and the back chevron is the only way out. Scoped
+ * to the widths where the sidebar is already hidden; the kitchen iPad keeps its full shell.
+ */
+@media (max-width: 1080px) {
+  body.shopping-immersive .topbar,
+  body.shopping-immersive .status-bar,
+  body.shopping-immersive .mobile-nav { display: none; }
+  body.shopping-immersive .workspace { padding-bottom: 0; }
+  body.shopping-immersive .main-content { padding: 0 14px calc(24px + env(safe-area-inset-bottom)); }
+  /* The base rule pulls the bar up to cancel the usual page padding, which is gone here. */
+  body.shopping-immersive .store-bar {
+    margin-top: 0;
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+  /* Redefining the variable keeps the modes bar and the aisle headings, which both derive their
+     sticky offsets from it, correct under a notch. */
+  body.shopping-immersive .shopping-page--list {
+    --store-bar-height: calc(62px + env(safe-area-inset-top));
+  }
+  body.shopping-immersive .buy-prompt { bottom: env(safe-area-inset-bottom); }
+}
+
+/* From tablet up the page is no longer edge-to-edge, so pull the bleed back in. */
+@media (min-width: 761px) {
+  .store-bar { margin: 0 0 0; border: 2px solid var(--line); }
+  .store-summary,
+  .store-groups,
+  .store-add,
+  .crossed-off { margin-inline: 0; }
+  .store-summary { border-inline: 2px solid var(--line); }
+  .store-groups { border-inline: 2px solid var(--line); }
+  .store-modes { margin-inline: 0; border-inline: 2px solid var(--line); }
+  .store-add { border: 2px solid var(--line); border-top: 0; }
+  .crossed-off { border: 2px solid var(--line); }
+  .shop-choices { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+}
+
+/* Full shell returns here, so the sticky headers sit below the topbar. */
+@media (min-width: 1081px) {
+  .store-bar { top: var(--topbar-height); }
+  .store-modes { top: calc(var(--topbar-height) + var(--store-bar-height)); }
+  .aisle-group__bar {
+    top: calc(var(--topbar-height) + var(--store-bar-height) + var(--store-modes-height));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-choice:active { transform: none; }
+}
+.shopping-home-add { max-width: 640px; margin-bottom: 24px; padding: 18px; border: 2px solid var(--line); background: var(--paper); }
+.shopping-save-error { padding: 12px; color: var(--accent-dark); background: #fbe8e5; }

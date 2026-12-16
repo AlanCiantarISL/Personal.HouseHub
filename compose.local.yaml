@@ -1,0 +1,9 @@
+services:
+  househub:
+    volumes:
+      - type: bind
+        source: ./src/HouseHub.Api/appsettings.Local.json
+        target: /app/appsettings.Local.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,58 @@
+services:
+  househub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: househub:local
+    restart: unless-stopped
+    ports:
+      # Keep the existing iPad PWA shortcut working while Docker is hosted on this PC.
+      - "5173:8080"
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__HouseHub: Data Source=/app/data/househub.db
+      DataProtection__KeysPath: /app/data/keys
+      ParentMode__Pin: ${HOUSEHUB_PARENT_PIN:?Set HOUSEHUB_PARENT_PIN in the ignored .env file}
+      GoogleCalendar__ClientId: ${GOOGLE_CALENDAR_CLIENT_ID:-}
+      GoogleCalendar__ClientSecret: ${GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      GoogleCalendar__RedirectUri: ${GOOGLE_CALENDAR_REDIRECT_URI:-}
+      OurGroceries__Enabled: ${OUR_GROCERIES_ENABLED:-false}
+      OurGroceries__Email: ${OUR_GROCERIES_EMAIL:-}
+      OurGroceries__Password: ${OUR_GROCERIES_PASSWORD:-}
+      OurGroceries__Lists__Supermarket: ${OUR_GROCERIES_LIST_SUPERMARKET:-}
+      OurGroceries__Lists__Pharmacy: ${OUR_GROCERIES_LIST_PHARMACY:-}
+      OurGroceries__Lists__Hardware: ${OUR_GROCERIES_LIST_HARDWARE:-}
+      Splitwise__Enabled: ${SPLITWISE_ENABLED:-false}
+      Splitwise__AccessToken: ${SPLITWISE_ACCESS_TOKEN:-}
+      Splitwise__DefaultGroupId: ${SPLITWISE_DEFAULT_GROUP_ID:-}
+      Splitwise__DefaultCurrency: ${SPLITWISE_DEFAULT_CURRENCY:-EUR}
+      BarcodeLookup__ApiKey: ${BARCODE_LOOKUP_API_KEY:-}
+    volumes:
+      - househub-data:/app/data
+
+  tailscale:
+    image: tailscale/tailscale:v1.98.9
+    restart: unless-stopped
+    depends_on:
+      househub:
+        condition: service_started
+    environment:
+      TS_ACCEPT_DNS: "false"
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: ${TAILSCALE_HOSTNAME:-househub}
+      TS_SERVE_CONFIG: /config/househub.json
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./docker/tailscale/config:/config:ro
+
+volumes:
+  househub-data:
+    name: househub-household-data
+    external: true
+  tailscale-state:
+    name: househub-tailscale-state
+    external: true

@@ -1,0 +1,124 @@
+.shop-settings__stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 21px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.shop-settings__store {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: white;
+  border: 1.5px solid var(--line-soft);
+  cursor: pointer;
+  text-align: left;
+}
+
+.shop-settings__store:hover { border-color: var(--line); }
+.shop-settings__store.is-selected { color: white; background: var(--ink); border-color: var(--line); }
+.shop-settings__store span { font-size: 11px; font-weight: 700; }
+.shop-settings__store small { color: var(--ink-soft); font-size: 8px; }
+.shop-settings__store.is-selected small { color: rgba(255, 255, 255, 0.7); }
+
+.aisle-editor { padding: 0 0 4px; }
+
+.aisle-editor__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.aisle-editor__tool {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 15px 21px;
+  border-right: 1px solid var(--line-soft);
+}
+
+.aisle-editor__tool:last-child { border-right: 0; }
+.aisle-editor__tool .eyebrow { display: flex; align-items: center; gap: 6px; margin-bottom: 0; }
+
+.aisle-editor__range { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 9px; }
+.aisle-editor__tool-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.aisle-editor__empty {
+  margin: 0;
+  padding: 22px 21px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.aisle-editor__list { margin: 0; padding: 0; list-style: none; }
+
+.aisle-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 21px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.aisle-row:last-child { border-bottom: 0; }
+.aisle-row__position input { width: 100%; min-height: 40px; padding: 6px; text-align: center; background: white; border: 1.5px solid var(--line-soft); }
+.aisle-row__position input:disabled { background: #ede9df; border-color: #bbb6ab; }
+
+.aisle-row__identity { min-width: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 4px 10px; }
+.aisle-row__identity strong { font-size: 9px; font-weight: 780; text-transform: uppercase; color: var(--ink-soft); }
+.aisle-row__identity input { width: 100%; min-width: 0; min-height: 40px; padding: 6px 9px; background: white; border: 1.5px solid var(--line-soft); }
+.aisle-row__identity input:disabled { background: #ede9df; border-color: #bbb6ab; }
+.aisle-row__identity small { grid-column: 2; color: var(--ink-soft); font-size: 8px; }
+
+.aisle-row__actions { display: flex; align-items: center; gap: 2px; }
+.aisle-row__actions .icon-button:disabled { color: #b7b2a8; cursor: default; }
+.aisle-row__actions .icon-button:disabled:hover { background: transparent; border-color: transparent; }
+.icon-button--danger { color: white; background: var(--accent); border-color: var(--accent); }
+.icon-button--danger:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+
+.aisle-row__confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 8px 11px;
+  color: var(--accent-dark);
+  background: #fbeceb;
+  border: 1px solid var(--accent);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.aisle-row__confirm button {
+  padding: 5px 9px;
+  background: white;
+  border: 1px solid var(--accent);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .aisle-editor__tools { grid-template-columns: 1fr; }
+  .aisle-editor__tool { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .aisle-editor__tool:last-child { border-bottom: 0; }
+}
+
+@media (max-width: 560px) {
+  .shop-settings__stores { padding: 12px 14px; }
+  .aisle-editor__tool { padding: 14px; }
+  .aisle-editor__range { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .aisle-editor__range .button { grid-column: 1 / -1; justify-content: center; }
+  .aisle-row { grid-template-columns: 50px minmax(0, 1fr); gap: 9px; padding: 10px 14px; }
+  .aisle-row__identity { grid-template-columns: 1fr; }
+  .aisle-row__identity small { grid-column: 1; }
+  .aisle-row__actions { grid-column: 1 / -1; justify-content: flex-end; }
+}

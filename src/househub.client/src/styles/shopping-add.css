@@ -1,0 +1,14 @@
+.inventory-shopping-add { display: grid; gap: 12px; min-width: 0; }
+.inventory-shopping-add__fields { display: grid; grid-template-columns: minmax(0, 1fr) 82px; gap: 10px; }
+.inventory-shopping-add input, .inventory-shopping-add select { font-size: 16px; }
+.inventory-shopping-add__hint { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+.inventory-shopping-add__results { list-style: none; margin: 0; padding: 0; }
+.inventory-shopping-add__results button { width: 100%; min-height: 60px; display: grid; grid-template-columns: 38px minmax(0, 1fr) 20px; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.inventory-shopping-add__results button:hover { background: var(--canvas); }
+.inventory-shopping-add__results button:disabled { opacity: .5; cursor: default; }
+.inventory-shopping-add__results strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.inventory-shopping-add__results small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; line-height: 1.4; }
+.inventory-shopping-add__image { width: 38px; height: 38px; display: grid; place-items: center; background: var(--canvas); }
+.inventory-shopping-add__image img { width: 100%; height: 100%; object-fit: contain; }
+.inventory-shopping-add > .button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.store-add-product { padding: 16px 0; border-top: 2px solid var(--line); }

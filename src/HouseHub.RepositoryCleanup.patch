@@ -1,0 +1,1762 @@
+--- a/.env.example
++++ b/.env.example
+@@ -2,15 +2,5 @@
+ GOOGLE_CALENDAR_CLIENT_ID=replace-with-google-oauth-client-id
+ GOOGLE_CALENDAR_CLIENT_SECRET=replace-with-google-oauth-client-secret
+ GOOGLE_CALENDAR_REDIRECT_URI=http://localhost:8080/api/integrations/google-calendar/callback
+-OUR_GROCERIES_ENABLED=false
+-OUR_GROCERIES_EMAIL=
+-OUR_GROCERIES_PASSWORD=
+-OUR_GROCERIES_LIST_SUPERMARKET=Supermarket
+-OUR_GROCERIES_LIST_PHARMACY=Pharmacy
+-OUR_GROCERIES_LIST_HARDWARE=Homemate
+-SPLITWISE_ENABLED=false
+-SPLITWISE_ACCESS_TOKEN=
+-SPLITWISE_DEFAULT_GROUP_ID=
+-SPLITWISE_DEFAULT_CURRENCY=EUR
+ TAILSCALE_HOSTNAME=househub
+ BARCODE_LOOKUP_API_KEY=
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -17,16 +17,6 @@
+       GoogleCalendar__ClientId: ${GOOGLE_CALENDAR_CLIENT_ID:-}
+       GoogleCalendar__ClientSecret: ${GOOGLE_CALENDAR_CLIENT_SECRET:-}
+       GoogleCalendar__RedirectUri: ${GOOGLE_CALENDAR_REDIRECT_URI:-}
+-      OurGroceries__Enabled: ${OUR_GROCERIES_ENABLED:-false}
+-      OurGroceries__Email: ${OUR_GROCERIES_EMAIL:-}
+-      OurGroceries__Password: ${OUR_GROCERIES_PASSWORD:-}
+-      OurGroceries__Lists__Supermarket: ${OUR_GROCERIES_LIST_SUPERMARKET:-}
+-      OurGroceries__Lists__Pharmacy: ${OUR_GROCERIES_LIST_PHARMACY:-}
+-      OurGroceries__Lists__Hardware: ${OUR_GROCERIES_LIST_HARDWARE:-}
+-      Splitwise__Enabled: ${SPLITWISE_ENABLED:-false}
+-      Splitwise__AccessToken: ${SPLITWISE_ACCESS_TOKEN:-}
+-      Splitwise__DefaultGroupId: ${SPLITWISE_DEFAULT_GROUP_ID:-}
+-      Splitwise__DefaultCurrency: ${SPLITWISE_DEFAULT_CURRENCY:-EUR}
+       BarcodeLookup__ApiKey: ${BARCODE_LOOKUP_API_KEY:-}
+     volumes:
+       - househub-data:/app/data
+--- a/PROJECT_RULES.md
++++ b/PROJECT_RULES.md
+@@ -8,7 +8,7 @@
+ - Home is calm and summarises what matters now; modules explain and manage details.
+ - The household iPad is an appliance. Viewing requires no login.
+ - Protected changes use temporary Parent Mode.
+-- Existing specialist systems remain sources of truth: Google Calendar for events, Home Assistant for automation, and OurGroceries for the portable shopping list if its integration proves viable.
++- Existing specialist systems remain sources of truth: Google Calendar for events and Home Assistant for automation. House Hub owns shopping lists, inventory and household finances.
+ - House Hub is the source of truth for maintenance and upkeep data. External services may receive reminders or one-way exports, but must not own or two-way-sync those records.
+ - Avoid duplicate entry. If trustworthy data already exists elsewhere, present it rather than maintaining a second copy.
+ - Core local features must remain available when the internet is down. External integrations should show stale or unavailable states; do not build a browser-side offline write queue.
+--- a/README.md
++++ b/README.md
+@@ -18,9 +18,9 @@
+ - Shopping restocks Inventory as you go. Crossing an item off asks how many went in the trolley, plus an optional expiry, then moves that quantity into stock. Putting an item back takes exactly the same quantity out again.
+ - A Browse aisles view of everything the household owns, grouped by the current store's aisles, so a trip can be built from your own products rather than from memory.
+ - Automatic restocking: when a product's stock drops to its warn level, it is added to the shopping list on the spot.
+-- Warranty and Pet attachments stored beside the household database; Medicine and OurGroceries-imported images use the same server data area.
+-- Splitwise-backed shared expenses when configured, with an explicit House Hub fallback that still persists across devices.
+-- A review-first OurGroceries Supermarket sync and a separate PAMA catalogue import, including aisle metadata, categories and available product photos.
++- Warranty and Pet attachments stored beside the household database; Medicine and previously imported product images use the same server data area.
++- House Hub-owned shared expenses stored on the household server.
++- Household shopping lists with per-store aisles, barcode scanning and inventory restocking.
+ - Global search across Medicine and the supported shared household modules.
+ - PWA manifest, House Hub home-screen icon and production service worker that caches only the app shell.
+ - One-origin Docker build for amd64 or arm64, plus frontend and backend tests.
+@@ -47,7 +47,7 @@
+ 
+ The trigger is deliberately the crossing rather than the state. Most households keep a long tail of products sitting at or below their warn level indefinitely, so reacting to the state would sweep hundreds of them onto the list at once and re-add anything removed by hand. Items already low when the feature arrived are left alone; Inventory shows how many there are and offers a one-off **Add them all**. Products new to the document are never swept in, so an import cannot flood the list.
+ 
+-An inventory item's aisle for a store is picked from that store's list rather than typed. Until you lay anything out, PAMA is derived from the aisle numbers already in Inventory, so the first visit is useful immediately. Placing an item in a numbered PAMA aisle keeps the older `pamaAisle` value in step, so the existing OurGroceries sync continues to work unchanged.
++An inventory item's aisle for a store is picked from that store's list rather than typed. Until you lay anything out, PAMA is derived from the aisle numbers already in Inventory, so the first visit is useful immediately. Placing an item in a numbered PAMA aisle keeps the older `pamaAisle` value in step, for compatibility with existing inventory records.
+ 
+ ## Data ownership and persistence
+ 
+@@ -58,10 +58,10 @@
+ | Warranty and Pet documents/images | House Hub SQLite metadata and server uploads |
+ | Calendar events | Google Calendar; House Hub stores the encrypted connection and display mappings |
+ | Weather, energy, device/appliance status, quick controls and optional Audi data | Home Assistant |
+-| Splitwise expenses | Splitwise while connected; House Hub shared storage for explicit fallback entries |
++| Household expenses | House Hub shared storage |
+ | Shopping list, store placements and expiry | The shared House Hub `inventory` document, so a cross-off in a shop reaches the kitchen iPad immediately |
+ | Shops, stores and their aisle layouts | The shared House Hub `shops` document |
+-| OurGroceries shopping lists | OurGroceries; Inventory keeps its shared linkage and aisle metadata in House Hub |
++| Shopping lists | House Hub shared storage, including store placements and aisle metadata |
+ | Bin collection round | House Hub client rule in `src/househub.client/src/lib/bin-day.ts` |
+ 
+ Every House Hub-owned record is shared across browsers and installed PWAs. Browser storage is used only for transient UI state; it is not a household data store.
+@@ -98,7 +98,7 @@
+ 
+ Copy the sections you need from `src/HouseHub.Api/appsettings.Local.example.json` into the ignored `src/HouseHub.Api/appsettings.Local.json`. This is the most convenient place for a private household installation to keep Home Assistant entity mappings.
+ 
+-The development API also reads the supported Google Calendar, OurGroceries, Splitwise and Parent Mode entries from the ignored root `.env` file, so the same private values survive ordinary local restarts and Docker runs. .NET user-secrets remain an alternative.
++The development API also reads the supported Google Calendar and Parent Mode entries from the ignored root `.env` file, so the same private values survive ordinary local restarts and Docker runs. .NET user-secrets remain an alternative.
+ 
+ Never commit or paste access tokens, passwords, OAuth client secrets or the Parent Mode PIN into tracked files.
+ 
+@@ -142,7 +142,7 @@
+ .\Start-HouseHub.ps1
+ ```
+ 
+-`appsettings.Local.json` is mounted read-only at runtime and is never copied into the image. Keep Google Calendar, OurGroceries, Splitwise and Parent Mode deployment values in `.env`.
++`appsettings.Local.json` is mounted read-only at runtime and is never copied into the image. Keep Google Calendar and Parent Mode deployment values in `.env`.
+ 
+ ### Private access away from home
+ 
+@@ -166,8 +166,6 @@
+ 
+ - [Google Calendar](docs/GOOGLE_CALENDAR_SETUP.md)
+ - [Home Assistant household systems](docs/HOME_ASSISTANT_SETUP.md)
+-- [OurGroceries adapter and Inventory sync](docs/OUR_GROCERIES_SETUP.md)
+-- [Splitwise expenses](docs/SPLITWISE_SETUP.md)
+ - [Inventory barcode scanning](docs/BARCODE_SCANNING.md)
+ 
+ Settings reports connection health from the live endpoints. In particular, Home Assistant is considered connected when any real weather, energy, battery/appliance or quick-control subsystem responds; it does not depend on the optional Audi integration.
+@@ -197,7 +195,6 @@
+ - Disconnected or example data is labelled rather than presented as live.
+ - Core local features continue while the internet is unavailable, provided the House Hub server and home network are working. There is no browser-side offline write queue.
+ - There is no multi-tenancy, generic repository framework, event bus or speculative sync engine.
+-- The OurGroceries protocol is unofficial and isolated behind an interface so a website change cannot break the rest of House Hub.
+ 
+ See [PROJECT_RULES.md](PROJECT_RULES.md) before adding another implementation slice.
+ 
+--- a/docs/DATA_AND_BACKUPS.md
++++ b/docs/DATA_AND_BACKUPS.md
+@@ -15,3 +15,3 @@
+ 
+-The SQLite database contains settings, Medicine, shared household documents, attachment metadata, Google Calendar mappings and encrypted integration state. Inventory, Chores, Kids, Recipes, Expenses fallback entries, Upkeep, Warranty, Vehicle, Notes and Pet care are shared server documents—not per-browser data.
++The SQLite database contains settings, Medicine, shared household documents, attachment metadata, Google Calendar mappings and encrypted integration state. Inventory, Chores, Kids, Recipes, Expenses, Upkeep, Warranty, Vehicle, Notes and Pet care are shared server documents—not per-browser data.
+ 
+@@ -19,3 +19,3 @@
+ 
+-Google Calendar, Home Assistant, OurGroceries and connected Splitwise records remain in their specialist services and are not copied into a House Hub backup.
++Google Calendar and Home Assistant records remain in their specialist services and are not copied into a House Hub backup.
+ 
+--- a/docs/OUR_GROCERIES_SETUP.md
++++ /dev/null
+@@ -1,103 +0,0 @@
+-# OurGroceries integration spike
+-
+-House Hub contains its own C# client for the small, unofficial web protocol used by OurGroceries. It does **not** execute, package, import, or depend on `grocery-cli` or any Go code.
+-
+-## Current state
+-
+-- The server can sign in, discover shopping lists and categories, read active and crossed-off list history, copy item photos locally, add an item, tick or untick an item, and delete an item.
+-- House Hub discovers every list in the account. Three optional purpose mappings route ordinary shopping, pharmacy items, and hardware items without treating one list as the universal default.
+-- The integration is disabled by default.
+-- Settings can report whether configuration is missing and can run a Parent Mode-protected connection test.
+-- Inventory has an explicit review-first two-way sync with the configured Supermarket list. It adds missing active items, imports missing non-aisle shopping items, links matches, and carries crossed-off changes between linked entries.
+-- Inventory also has a separate, Parent Mode-protected **Import PAMA** review. It turns every aisle-prefixed Supermarket product into one Inventory record, retains the PAMA aisle and source category, copies available photos, and sets currently active shopping-list products to zero stock. It never writes back to OurGroceries.
+-- The sync never deletes items and never runs automatically. Inventory records, shopping state and remote linkage metadata persist in the shared House Hub database.
+-
+-OurGroceries does not publish this as a supported public API. The adapter may break if its website changes. House Hub therefore keeps the integration behind `IOurGroceriesClient`, returns clear unavailable states, and never makes the rest of the local app depend on it.
+-
+-## Local development configuration
+-
+-Copy the `OurGroceries` section from `src/HouseHub.Api/appsettings.Local.example.json` into the ignored `src/HouseHub.Api/appsettings.Local.json` file:
+-
+-```json
+-{
+-  "OurGroceries": {
+-    "Enabled": true,
+-    "Email": "your-account@example.com",
+-    "Password": "your-password",
+-    "Lists": {
+-      "Supermarket": "Supermarket",
+-      "Pharmacy": "Pharmacy",
+-      "Hardware": "Homemate"
+-    }
+-  }
+-}
+-```
+-
+-Restart the API, open **Settings**, unlock **Parent Mode**, and press the OurGroceries row to test the connection. A successful test reports how many lists were found and verifies each configured purpose mapping. Extra lists remain discoverable even when they are not assigned one of these three purposes.
+-
+-Do not put real credentials in `appsettings.json`, source control, screenshots, or chat messages. `appsettings.Local.json` is ignored by the project.
+-
+-## Docker configuration
+-
+-Set these values in the ignored `.env` file:
+-
+-```dotenv
+-OUR_GROCERIES_ENABLED=true
+-OUR_GROCERIES_EMAIL=your-account@example.com
+-OUR_GROCERIES_PASSWORD=your-password
+-OUR_GROCERIES_LIST_SUPERMARKET=Supermarket
+-OUR_GROCERIES_LIST_PHARMACY=Pharmacy
+-OUR_GROCERIES_LIST_HARDWARE=Homemate
+-```
+-
+-Then rebuild/restart the container.
+-
+-## House Hub API surface
+-
+-The following routes support the Inventory integration and future module mappings:
+-
+-- `GET /api/integrations/our-groceries/status`
+-- `POST /api/integrations/our-groceries/test` — Parent Mode required
+-- `GET /api/integrations/our-groceries/lists`
+-- `GET /api/integrations/our-groceries/categories`
+-- `GET /api/integrations/our-groceries/lists/{listId}`
+-- `POST /api/integrations/our-groceries/photos/{photoId}/import` — Parent Mode required; validates and caches the photo locally
+-- `POST /api/integrations/our-groceries/lists/{listId}/items`
+-- `PUT /api/integrations/our-groceries/lists/{listId}/items/{itemId}/crossed-off`
+-- `DELETE /api/integrations/our-groceries/lists/{listId}/items/{itemId}` — Parent Mode required
+-
+-Credentials stay on the server and are never returned by these routes. Upstream errors are deliberately sanitized so a response cannot leak a password or session details.
+-
+-## Observed protocol
+-
+-The clean C# implementation was written from observed behavior documented by the public [`lepinkainen/grocery-cli`](https://github.com/lepinkainen/grocery-cli) project:
+-
+-1. Post credentials to the OurGroceries sign-in page and retain its session cookie.
+-2. Read the lists page and extract the household/team identifier embedded by the site.
+-3. Send JSON commands for list overview, list details, insertion, crossed-off state, and deletion.
+-4. Treat list version identifiers as opaque values that may later support efficient refreshes.
+-
+-Only the protocol behavior was used. The external repository is retained under `work/` as research material and is not part of the House Hub build or runtime.
+-
+-## Current Inventory flow
+-
+-1. Inventory resolves the configured `Supermarket` mapping by name each time a review starts.
+-2. **Review Supermarket sync** fetches the live list without changing it.
+-3. House Hub shows separate groups for additions, imports, crossed-off updates, and existing matches.
+-4. **Sync now** applies only the reviewed changes and records the remote item IDs locally.
+-5. If a multi-write operation is interrupted, House Hub asks for a fresh review rather than blindly retrying and risking duplicates.
+-
+-The catalogue import is deliberately separate from that shopping handoff:
+-
+-1. **Import PAMA** reads the live Supermarket list and shows a read-only preview.
+-2. Only items whose names start with `[Aisle N]` are included; `[Aisle 0]` is valid for PAMA produce.
+-3. Historical duplicates are combined into one Inventory product.
+-4. A product still active in OurGroceries is imported with stock `0`; a crossed-off product starts in stock without overwriting a larger existing House Hub quantity.
+-5. Source categories, aisle numbers, notes, barcodes, and available photos are retained where present.
+-6. Confirming the import saves shared Inventory records and the House Hub photo cache on the server. It does not change or delete OurGroceries data.
+-
+-Pharmacy and Hardware remain separate configured purposes; Inventory does not place ordinary household stock into either list.
+-
+-## Sync boundary
+-
+-Every household device now sees the same Inventory records, shopping state and OurGroceries linkage metadata through the House Hub server. Automatic background sync remains deliberately out of scope until the review-first flow has proved reliable in daily use.
+--- a/docs/SPLITWISE_SETUP.md
++++ /dev/null
+@@ -1,71 +0,0 @@
+-# Splitwise setup
+-
+-House Hub uses Splitwise's official self-serve API for the Expenses page. Splitwise remains the source of truth while it is connected. If it is disabled or temporarily unavailable, new entries are saved in House Hub's shared `expenses` document so they still persist across household devices.
+-
+-Splitwise describes its self-serve API as suitable for non-commercial personal projects, with conservative rate limits. House Hub therefore refreshes deliberately rather than continuously polling every screen.
+-
+-Official reference: [Splitwise API 3.0](https://dev.splitwise.com/)
+-
+-## Create a personal API key
+-
+-1. Sign in to [Splitwise apps](https://secure.splitwise.com/apps).
+-2. Register a personal application if you do not already have one.
+-3. Open the application's details page and generate a **personal API key**.
+-4. Treat the key like a password. Splitwise's official specification requires it in the `Authorization` header as a Bearer token.
+-
+-OAuth is not required for this private household installation.
+-
+-## Local development
+-
+-The safest setup uses .NET user secrets:
+-
+-```powershell
+-dotnet user-secrets set "Splitwise:Enabled" "true" --project src/HouseHub.Api
+-dotnet user-secrets set "Splitwise:AccessToken" "paste-the-personal-api-key" --project src/HouseHub.Api
+-dotnet user-secrets set "Splitwise:DefaultCurrency" "EUR" --project src/HouseHub.Api
+-```
+-
+-Start House Hub, then open:
+-
+-```text
+-http://localhost:5098/api/integrations/splitwise/groups
+-```
+-
+-Use the numeric `id` of the normal household group as the optional default:
+-
+-```powershell
+-dotnet user-secrets set "Splitwise:DefaultGroupId" "123456" --project src/HouseHub.Api
+-```
+-
+-Alternatively, copy the `Splitwise` block from `src/HouseHub.Api/appsettings.Local.example.json` into the ignored `appsettings.Local.json`. Never put a real key in `appsettings.json` or any committed file.
+-
+-## Docker
+-
+-Add these values to the ignored `.env` file:
+-
+-```dotenv
+-SPLITWISE_ENABLED=true
+-SPLITWISE_ACCESS_TOKEN=paste-the-personal-api-key
+-SPLITWISE_DEFAULT_GROUP_ID=123456
+-SPLITWISE_DEFAULT_CURRENCY=EUR
+-```
+-
+-Then rebuild:
+-
+-```powershell
+-docker compose up --build
+-```
+-
+-## Behaviour and security
+-
+-- The API key stays on the ASP.NET Core server. It is never returned to React or stored in the PWA.
+-- Expense creation requires an active Parent Mode session.
+-- House Hub checks Splitwise's response-level `errors` object even when Splitwise returns HTTP 200.
+-- Upstream response bodies, authorization values, and API keys are not included in client-facing errors or logs.
+-- Quick entry shares an expense equally across the selected group's members, with the current Splitwise user as payer when possible.
+-- Detailed entry lets the household choose the group, payer, included people, date, category, and notes.
+-- Amounts are allocated in whole cents. Any remainder is distributed deterministically so paid and owed totals exactly match the expense.
+-- A temporary Splitwise outage retains the new expense in House Hub and clearly labels it **House Hub** in the list. Validation, permission, and configuration errors stay visible in the form so a bad split is never silently treated as synced; the user can explicitly choose **Save in House Hub instead**.
+-- Before writing, the server verifies that the selected payer and participants belong to the selected group (or are current-user friends for a non-group expense), and that any selected category is a valid Splitwise subcategory.
+-
+-If the key is compromised, generate a new personal API key on the Splitwise application details page and update the local secret.
+--- a/tests/HouseHub.Api.Tests/OurGroceriesClientTests.cs
++++ /dev/null
+@@ -1,343 +0,0 @@
+-using System.Net;
+-using System.Text;
+-using HouseHub.Api.Configuration;
+-using HouseHub.Api.Features.OurGroceries;
+-using Microsoft.Extensions.Options;
+-using Xunit;
+-
+-namespace HouseHub.Api.Tests;
+-
+-public sealed class OurGroceriesClientTests
+-{
+-    [Fact]
+-    public async Task ClientSignsInDiscoversTeamAndReadsLists()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = new SequenceHttpHandler(
+-            requests,
+-            response(HttpStatusCode.OK),
+-            response(HttpStatusCode.OK, "<script>var g_teamId = \"family-team-1\";</script>", "text/html"),
+-            response(HttpStatusCode.OK,
+-                """
+-                {
+-                  "shoppingLists": [
+-                    { "id": "groceries", "name": "Groceries", "activeCount": 4, "versionId": "v12" },
+-                    { "id": "hardware", "name": "Hardware", "activeCount": 0, "versionId": "v3" }
+-                  ]
+-                }
+-                """));
+-        using var client = createClient(handler);
+-
+-        var lists = await client.GetListsAsync(CancellationToken.None);
+-
+-        Assert.Collection(
+-            lists,
+-            list => Assert.Equal(new OurGroceriesListSummary("groceries", "Groceries", 4, "v12"), list),
+-            list => Assert.Equal(new OurGroceriesListSummary("hardware", "Hardware", 0, "v3"), list));
+-        Assert.Equal(3, requests.Count);
+-        Assert.Equal(HttpMethod.Post, requests[0].Method);
+-        Assert.Equal("/sign-in", requests[0].Path);
+-        Assert.Contains("emailAddress=family%40example.test", requests[0].Body);
+-        Assert.Contains("password=private-password", requests[0].Body);
+-        Assert.Equal(HttpMethod.Get, requests[1].Method);
+-        Assert.Equal("/your-lists/", requests[1].Path);
+-        Assert.Contains("\"command\":\"getOverview\"", requests[2].Body);
+-        Assert.Contains("\"teamId\":\"family-team-1\"", requests[2].Body);
+-        Assert.Equal("XMLHttpRequest", requests[2].RequestedWith);
+-    }
+-
+-    [Fact]
+-    public async Task ClientReadsActiveAndCrossedOffItems()
+-    {
+-        var handler = authenticatedHandler(
+-            response(HttpStatusCode.OK,
+-                """
+-                {
+-                  "list": {
+-                    "id": "groceries",
+-                    "name": "Groceries",
+-                    "items": [
+-                      {
+-                        "id": "milk",
+-                        "value": "Milk 2L",
+-                        "name": "Milk",
+-                        "note": "Semi-skimmed",
+-                        "barcode": "5012345678900",
+-                        "photoId": "milk-photo",
+-                        "crossedOffAt": null,
+-                        "categoryId": "dairy"
+-                      },
+-                      {
+-                        "id": "bread",
+-                        "value": "Bread",
+-                        "name": "Bread",
+-                        "crossedOffAt": 1784741000000,
+-                        "categoryId": "bakery"
+-                      }
+-                    ]
+-                  }
+-                }
+-                """));
+-        using var client = createClient(handler);
+-
+-        var list = await client.GetListAsync("groceries", CancellationToken.None);
+-
+-        Assert.Equal("Groceries", list.Name);
+-        Assert.False(list.Items[0].CrossedOff);
+-        Assert.True(list.Items[1].CrossedOff);
+-        Assert.Equal("dairy", list.Items[0].CategoryId);
+-        Assert.Equal("Milk 2L", list.Items[0].Value);
+-        Assert.Equal("Milk", list.Items[0].Name);
+-        Assert.Equal("Semi-skimmed", list.Items[0].Note);
+-        Assert.Equal("5012345678900", list.Items[0].Barcode);
+-        Assert.Equal("milk-photo", list.Items[0].PhotoId);
+-        Assert.Null(list.Items[0].CrossedOffAt);
+-        Assert.Equal(1784741000000, list.Items[1].CrossedOffAt);
+-    }
+-
+-    [Fact]
+-    public async Task ClientDiscoversAndReadsTheCategoryList()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = authenticatedHandler(
+-            requests,
+-            response(HttpStatusCode.OK,
+-                """
+-                {
+-                  "shoppingLists": [],
+-                  "categoryListId": "categories-1"
+-                }
+-                """),
+-            response(HttpStatusCode.OK,
+-                """
+-                {
+-                  "list": {
+-                    "id": "categories-1",
+-                    "name": "Categories",
+-                    "items": [
+-                      { "id": "ambient", "name": "Ambient" },
+-                      { "id": "dairy", "value": "Dairy" },
+-                      { "id": "frozen", "name": "Frozen Food" },
+-                      { "id": "household", "name": "Household" }
+-                    ]
+-                  }
+-                }
+-                """));
+-        using var client = createClient(handler);
+-
+-        var categories = await client.GetCategoriesAsync(CancellationToken.None);
+-
+-        Assert.Equal(
+-            [
+-                new OurGroceriesCategory("ambient", "Ambient"),
+-                new OurGroceriesCategory("dairy", "Dairy"),
+-                new OurGroceriesCategory("frozen", "Frozen Food"),
+-                new OurGroceriesCategory("household", "Household")
+-            ],
+-            categories);
+-        Assert.Contains("\"command\":\"getOverview\"", requests[2].Body);
+-        Assert.Equal("/your-lists/list/categories-1", requests[3].Path);
+-        Assert.Contains("\"command\":\"getList\"", requests[3].Body);
+-        Assert.Contains("\"listId\":\"categories-1\"", requests[3].Body);
+-    }
+-
+-    [Fact]
+-    public async Task ClientDownloadsAnAuthenticatedPhoto()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var expected = new byte[] { 0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02 };
+-        var handler = authenticatedHandler(
+-            requests,
+-            binaryResponse(HttpStatusCode.OK, expected, "image/jpeg"));
+-        using var client = createClient(handler);
+-
+-        var photo = await client.GetPhotoAsync("photo-123", CancellationToken.None);
+-
+-        Assert.Equal("image/jpeg", photo.ContentType);
+-        Assert.Equal(expected, photo.Content);
+-        Assert.Equal(HttpMethod.Get, requests[2].Method);
+-        Assert.Equal("/your-lists/photo/photo-123", requests[2].Path);
+-    }
+-
+-    [Fact]
+-    public async Task ClientRejectsUnsupportedAndOversizedPhotoResponses()
+-    {
+-        using var unsupportedClient = createClient(authenticatedHandler(
+-            response(HttpStatusCode.OK, "not an image", "text/html")));
+-        await Assert.ThrowsAsync<OurGroceriesIntegrationException>(() =>
+-            unsupportedClient.GetPhotoAsync("photo-123", CancellationToken.None));
+-
+-        using var oversizedClient = createClient(authenticatedHandler(
+-            binaryResponse(HttpStatusCode.OK, new byte[8 * 1024 * 1024 + 1], "image/jpeg")));
+-        await Assert.ThrowsAsync<OurGroceriesPhotoTooLargeException>(() =>
+-            oversizedClient.GetPhotoAsync("photo-123", CancellationToken.None));
+-    }
+-
+-    [Fact]
+-    public async Task AddItemUsesObservedQuantityTextConvention()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = authenticatedHandler(
+-            requests,
+-            response(HttpStatusCode.OK, "{ \"itemId\": \"eggs-12\" }"));
+-        using var client = createClient(handler);
+-
+-        var itemId = await client.AddItemAsync("groceries", "Eggs", 12, CancellationToken.None);
+-
+-        Assert.Equal("eggs-12", itemId);
+-        Assert.Contains("\"command\":\"insertItem\"", requests[2].Body);
+-        Assert.Contains("\"value\":\"Eggs (x12)\"", requests[2].Body);
+-    }
+-
+-    [Fact]
+-    public async Task ClientSendsCrossedOffAndDeleteCommands()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = authenticatedHandler(
+-            requests,
+-            response(HttpStatusCode.OK, "{ \"itemId\": \"milk\" }"),
+-            response(HttpStatusCode.OK, "{}"));
+-        using var client = createClient(handler);
+-
+-        await client.SetItemCrossedOffAsync("groceries", "milk", true, CancellationToken.None);
+-        await client.DeleteItemAsync("groceries", "milk", CancellationToken.None);
+-
+-        Assert.Contains("\"command\":\"setItemCrossedOff\"", requests[2].Body);
+-        Assert.Contains("\"crossedOff\":true", requests[2].Body);
+-        Assert.Contains("\"command\":\"deleteItem\"", requests[3].Body);
+-    }
+-
+-    [Fact]
+-    public async Task DisabledConfigurationNeverContactsOurGroceries()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = new SequenceHttpHandler(requests);
+-        using var client = createClient(handler, enabled: false);
+-
+-        await Assert.ThrowsAsync<OurGroceriesNotConfiguredException>(() =>
+-            client.GetListsAsync(CancellationToken.None));
+-
+-        Assert.Empty(requests);
+-    }
+-
+-    [Fact]
+-    public async Task InvalidIdentifiersAreRejectedBeforeAnyNetworkRequest()
+-    {
+-        var requests = new List<CapturedRequest>();
+-        var handler = new SequenceHttpHandler(requests);
+-        using var client = createClient(handler);
+-
+-        await Assert.ThrowsAsync<OurGroceriesValidationException>(() =>
+-            client.GetListAsync("../another-list", CancellationToken.None));
+-
+-        Assert.Empty(requests);
+-    }
+-
+-    [Fact]
+-    public async Task UpstreamFailuresDoNotExposeCredentialsOrResponseBodies()
+-    {
+-        var secretResponse = "private-password and private server detail";
+-        var handler = authenticatedHandler(response(HttpStatusCode.InternalServerError, secretResponse));
+-        using var client = createClient(handler);
+-
+-        var exception = await Assert.ThrowsAsync<OurGroceriesIntegrationException>(() =>
+-            client.GetListsAsync(CancellationToken.None));
+-
+-        Assert.DoesNotContain("private-password", exception.Message);
+-        Assert.DoesNotContain("private server detail", exception.Message);
+-    }
+-
+-    private static OurGroceriesClient createClient(HttpMessageHandler handler, bool enabled = true)
+-    {
+-        var httpClient = new HttpClient(handler)
+-        {
+-            BaseAddress = new Uri("https://www.ourgroceries.com", UriKind.Absolute)
+-        };
+-        return new OurGroceriesClient(httpClient, Options.Create(new OurGroceriesOptions
+-        {
+-            Enabled = enabled,
+-            Email = "family@example.test",
+-            Password = "private-password",
+-            Lists = new OurGroceriesListOptions
+-            {
+-                Supermarket = "Supermarket",
+-                Pharmacy = "Pharmacy",
+-                Hardware = "Homemate"
+-            }
+-        }));
+-    }
+-
+-    private static SequenceHttpHandler authenticatedHandler(params HttpResponseMessage[] commandResponses) =>
+-        authenticatedHandler([], commandResponses);
+-
+-    private static SequenceHttpHandler authenticatedHandler(
+-        List<CapturedRequest> requests,
+-        params HttpResponseMessage[] commandResponses)
+-    {
+-        var responses = new List<HttpResponseMessage>
+-        {
+-            response(HttpStatusCode.OK),
+-            response(HttpStatusCode.OK, "var g_teamId = \"family-team-1\";", "text/html")
+-        };
+-        responses.AddRange(commandResponses);
+-        return new SequenceHttpHandler(requests, [.. responses]);
+-    }
+-
+-    private static HttpResponseMessage response(
+-        HttpStatusCode statusCode,
+-        string content = "",
+-        string mediaType = "application/json") => new(statusCode)
+-        {
+-            Content = new StringContent(content, Encoding.UTF8, mediaType)
+-        };
+-
+-    private static HttpResponseMessage binaryResponse(
+-        HttpStatusCode statusCode,
+-        byte[] content,
+-        string mediaType) => new(statusCode)
+-        {
+-            Content = new ByteArrayContent(content)
+-            {
+-                Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mediaType) }
+-            }
+-        };
+-
+-    private sealed record CapturedRequest(
+-        HttpMethod Method,
+-        string Path,
+-        string Body,
+-        string? RequestedWith);
+-
+-    private sealed class SequenceHttpHandler(
+-        List<CapturedRequest> requests,
+-        params HttpResponseMessage[] responses) : HttpMessageHandler
+-    {
+-        private readonly Queue<HttpResponseMessage> remainingResponses = new(responses);
+-
+-        public SequenceHttpHandler(params HttpResponseMessage[] responses)
+-            : this([], responses)
+-        {
+-        }
+-
+-        protected override async Task<HttpResponseMessage> SendAsync(
+-            HttpRequestMessage request,
+-            CancellationToken cancellationToken)
+-        {
+-            var body = request.Content is null
+-                ? string.Empty
+-                : await request.Content.ReadAsStringAsync(cancellationToken);
+-            request.Headers.TryGetValues("X-Requested-With", out var requestedWith);
+-            requests.Add(new CapturedRequest(
+-                request.Method,
+-                request.RequestUri?.AbsolutePath ?? string.Empty,
+-                body,
+-                requestedWith?.SingleOrDefault()));
+-            if (remainingResponses.Count == 0)
+-            {
+-                throw new InvalidOperationException("The test client made an unexpected HTTP request.");
+-            }
+-
+-            return remainingResponses.Dequeue();
+-        }
+-    }
+-}
+--- a/tests/HouseHub.Api.Tests/OurGroceriesEndpointTests.cs
++++ /dev/null
+@@ -1,235 +0,0 @@
+-using System.Net;
+-using System.Net.Http.Json;
+-using HouseHub.Api.Features.OurGroceries;
+-using Microsoft.AspNetCore.Hosting;
+-using Microsoft.AspNetCore.Mvc.Testing;
+-using Microsoft.Data.Sqlite;
+-using Microsoft.Extensions.Configuration;
+-using Microsoft.Extensions.DependencyInjection;
+-using Microsoft.Extensions.DependencyInjection.Extensions;
+-using Xunit;
+-
+-namespace HouseHub.Api.Tests;
+-
+-public sealed class OurGroceriesEndpointTests
+-{
+-    [Fact]
+-    public async Task ConnectionTestVerifiesEveryConfiguredPurposeAndLeavesOtherListsDiscoverable()
+-    {
+-        await using var application = new OurGroceriesApiFactory();
+-        using var client = application.CreateClient();
+-
+-        var status = await client.GetFromJsonAsync<OurGroceriesStatus>(
+-            "/api/integrations/our-groceries/status");
+-
+-        Assert.NotNull(status);
+-        Assert.Equal("ReadyToTest", status.State);
+-        Assert.Collection(
+-            status.ConfiguredLists,
+-            list => Assert.Equal(new OurGroceriesConfiguredList("Supermarket", "Supermarket"), list),
+-            list => Assert.Equal(new OurGroceriesConfiguredList("Pharmacy", "Pharmacy"), list),
+-            list => Assert.Equal(new OurGroceriesConfiguredList("Hardware", "Homemate"), list));
+-
+-        var unlockResponse = await client.PostAsJsonAsync(
+-            "/api/parent-mode/unlock",
+-            new { pin = "1357" });
+-        unlockResponse.EnsureSuccessStatusCode();
+-        var session = await unlockResponse.Content.ReadFromJsonAsync<ParentSessionResponse>();
+-        client.DefaultRequestHeaders.Add("X-Parent-Mode", session!.Token);
+-
+-        var testResponse = await client.PostAsync(
+-            "/api/integrations/our-groceries/test",
+-            content: null);
+-        testResponse.EnsureSuccessStatusCode();
+-        var result = await testResponse.Content.ReadFromJsonAsync<OurGroceriesConnectionTest>();
+-
+-        Assert.NotNull(result);
+-        Assert.Equal("Connected", result.State);
+-        Assert.Equal(4, result.ListCount);
+-        Assert.Equal(3, result.ListMatches.Count);
+-        Assert.All(result.ListMatches, match => Assert.NotNull(match.List));
+-        Assert.DoesNotContain(result.ListMatches, match => match.List?.Name == "Christmas");
+-    }
+-
+-    [Fact]
+-    public async Task CategoriesAreAvailableAndPhotoImportRequiresParentModeThenUsesTheCache()
+-    {
+-        await using var application = new OurGroceriesApiFactory();
+-        using var client = application.CreateClient();
+-
+-        var categories = await client.GetFromJsonAsync<IReadOnlyList<OurGroceriesCategory>>(
+-            "/api/integrations/our-groceries/categories");
+-
+-        Assert.Equal(
+-            [
+-                new OurGroceriesCategory("ambient", "Ambient"),
+-                new OurGroceriesCategory("dairy", "Dairy"),
+-                new OurGroceriesCategory("frozen", "Frozen Food"),
+-                new OurGroceriesCategory("household", "Household")
+-            ],
+-            categories);
+-
+-        var unauthorized = await client.PostAsync(
+-            "/api/integrations/our-groceries/photos/photo-1/import",
+-            content: null);
+-        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+-        Assert.Equal(0, application.FakeClient.PhotoDownloadCount);
+-
+-        var unlockResponse = await client.PostAsJsonAsync(
+-            "/api/parent-mode/unlock",
+-            new { pin = "1357" });
+-        unlockResponse.EnsureSuccessStatusCode();
+-        var session = await unlockResponse.Content.ReadFromJsonAsync<ParentSessionResponse>();
+-        client.DefaultRequestHeaders.Add("X-Parent-Mode", session!.Token);
+-
+-        var firstResponse = await client.PostAsync(
+-            "/api/integrations/our-groceries/photos/photo-1/import",
+-            content: null);
+-        firstResponse.EnsureSuccessStatusCode();
+-        var first = await firstResponse.Content.ReadFromJsonAsync<OurGroceriesPhotoImportResult>();
+-
+-        var secondResponse = await client.PostAsync(
+-            "/api/integrations/our-groceries/photos/photo-1/import",
+-            content: null);
+-        secondResponse.EnsureSuccessStatusCode();
+-        var second = await secondResponse.Content.ReadFromJsonAsync<OurGroceriesPhotoImportResult>();
+-
+-        Assert.NotNull(first);
+-        Assert.Equal(first, second);
+-        Assert.StartsWith("/uploads/our-groceries/", first.PhotoUrl, StringComparison.Ordinal);
+-        Assert.EndsWith(".jpg", first.PhotoUrl, StringComparison.Ordinal);
+-        Assert.True(File.Exists(application.GetUploadPath(first.PhotoUrl)));
+-        Assert.Equal(1, application.FakeClient.PhotoDownloadCount);
+-
+-        var invalidId = await client.PostAsync(
+-            "/api/integrations/our-groceries/photos/bad.photo/import",
+-            content: null);
+-        Assert.Equal(HttpStatusCode.BadRequest, invalidId.StatusCode);
+-        Assert.Equal(1, application.FakeClient.PhotoDownloadCount);
+-
+-        var invalidContent = await client.PostAsync(
+-            "/api/integrations/our-groceries/photos/invalid-content/import",
+-            content: null);
+-        Assert.Equal(HttpStatusCode.ServiceUnavailable, invalidContent.StatusCode);
+-        Assert.Equal(2, application.FakeClient.PhotoDownloadCount);
+-        Assert.Single(Directory.GetFiles(application.GetPhotoUploadDirectory()));
+-    }
+-
+-    private sealed record ParentSessionResponse(string Token, DateTimeOffset ExpiresAt);
+-
+-    private sealed class OurGroceriesApiFactory : WebApplicationFactory<Program>
+-    {
+-        private readonly string temporaryRoot = Path.Combine(
+-            Path.GetTempPath(),
+-            $"househub-our-groceries-api-tests-{Guid.NewGuid():N}");
+-
+-        public FakeOurGroceriesClient FakeClient { get; } = new();
+-
+-        public OurGroceriesApiFactory() => Directory.CreateDirectory(temporaryRoot);
+-
+-        protected override void ConfigureWebHost(IWebHostBuilder builder)
+-        {
+-            var connectionString = $"Data Source={Path.Combine(temporaryRoot, "househub.db")}";
+-            builder.UseEnvironment("Testing");
+-            builder.UseSetting("ConnectionStrings:HouseHub", connectionString);
+-            builder.ConfigureAppConfiguration((_, configuration) =>
+-            {
+-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+-                {
+-                    ["ConnectionStrings:HouseHub"] = connectionString,
+-                    ["DataProtection:KeysPath"] = Path.Combine(temporaryRoot, "keys"),
+-                    ["ParentMode:Pin"] = "1357",
+-                    ["ParentMode:SessionMinutes"] = "5",
+-                    ["OurGroceries:Enabled"] = "true",
+-                    ["OurGroceries:Email"] = "family@example.test",
+-                    ["OurGroceries:Password"] = "private-password",
+-                    ["OurGroceries:Lists:Supermarket"] = "Supermarket",
+-                    ["OurGroceries:Lists:Pharmacy"] = "Pharmacy",
+-                    ["OurGroceries:Lists:Hardware"] = "Homemate"
+-                });
+-            });
+-            builder.ConfigureServices(services =>
+-            {
+-                services.RemoveAll<IOurGroceriesClient>();
+-                services.AddSingleton<IOurGroceriesClient>(FakeClient);
+-            });
+-        }
+-
+-        public string GetUploadPath(string photoUrl) => Path.Combine(
+-            temporaryRoot,
+-            photoUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+-
+-        public string GetPhotoUploadDirectory() =>
+-            Path.Combine(temporaryRoot, "uploads", "our-groceries");
+-
+-        public override async ValueTask DisposeAsync()
+-        {
+-            await base.DisposeAsync();
+-            SqliteConnection.ClearAllPools();
+-            if (Directory.Exists(temporaryRoot))
+-            {
+-                Directory.Delete(temporaryRoot, recursive: true);
+-            }
+-        }
+-    }
+-
+-    private sealed class FakeOurGroceriesClient : IOurGroceriesClient
+-    {
+-        private static readonly IReadOnlyList<OurGroceriesListSummary> Lists =
+-        [
+-            new("supermarket", "Supermarket", 4, "v1"),
+-            new("pharmacy", "Pharmacy", 2, "v2"),
+-            new("homemate", "Homemate", 1, "v3"),
+-            new("christmas", "Christmas", 0, "v4")
+-        ];
+-
+-        private static readonly IReadOnlyList<OurGroceriesCategory> Categories =
+-        [
+-            new("ambient", "Ambient"),
+-            new("dairy", "Dairy"),
+-            new("frozen", "Frozen Food"),
+-            new("household", "Household")
+-        ];
+-
+-        public int PhotoDownloadCount { get; private set; }
+-
+-        public Task<IReadOnlyList<OurGroceriesListSummary>> GetListsAsync(
+-            CancellationToken cancellationToken) => Task.FromResult(Lists);
+-
+-        public Task<OurGroceriesListDetail> GetListAsync(
+-            string listId,
+-            CancellationToken cancellationToken) => throw new NotSupportedException();
+-
+-        public Task<IReadOnlyList<OurGroceriesCategory>> GetCategoriesAsync(
+-            CancellationToken cancellationToken) => Task.FromResult(Categories);
+-
+-        public Task<OurGroceriesPhoto> GetPhotoAsync(
+-            string photoId,
+-            CancellationToken cancellationToken)
+-        {
+-            PhotoDownloadCount++;
+-            return Task.FromResult(new OurGroceriesPhoto(
+-                photoId == "invalid-content"
+-                    ? [0x4e, 0x6f, 0x74, 0x20, 0x4a, 0x50, 0x45, 0x47]
+-                    : [0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02],
+-                "image/jpeg"));
+-        }
+-
+-        public Task<string> AddItemAsync(
+-            string listId,
+-            string value,
+-            int quantity,
+-            CancellationToken cancellationToken) => throw new NotSupportedException();
+-
+-        public Task SetItemCrossedOffAsync(
+-            string listId,
+-            string itemId,
+-            bool crossedOff,
+-            CancellationToken cancellationToken) => throw new NotSupportedException();
+-
+-        public Task DeleteItemAsync(
+-            string listId,
+-            string itemId,
+-            CancellationToken cancellationToken) => throw new NotSupportedException();
+-    }
+-}
+--- a/tests/HouseHub.Api.Tests/SplitwiseClientTests.cs
++++ /dev/null
+@@ -1,301 +0,0 @@
+-using System.Net;
+-using System.Text;
+-using HouseHub.Api.Configuration;
+-using HouseHub.Api.Features.Splitwise;
+-using Microsoft.Extensions.Options;
+-using Xunit;
+-
+-namespace HouseHub.Api.Tests;
+-
+-public sealed class SplitwiseClientTests
+-{
+-    [Fact]
+-    public async Task CurrentUserUsesBearerAuthenticationAndMapsSafeProfileData()
+-    {
+-        var handler = new CaptureHandler(response(
+-            HttpStatusCode.OK,
+-            """
+-            {
+-              "user": {
+-                "id": 17,
+-                "first_name": "Alan",
+-                "last_name": "Ciantar",
+-                "email": "alan@example.test",
+-                "picture": { "medium": "https://images.example.test/alan.jpg" }
+-              }
+-            }
+-            """));
+-        var client = createClient(handler);
+-
+-        var user = await client.GetCurrentUserAsync(CancellationToken.None);
+-
+-        Assert.Equal(17, user.Id);
+-        Assert.Equal("Alan Ciantar", user.DisplayName);
+-        Assert.Equal("https://images.example.test/alan.jpg", user.PictureUrl);
+-        var request = Assert.Single(handler.Requests);
+-        Assert.Equal("Bearer", request.AuthorizationScheme);
+-        Assert.Equal("personal-api-key", request.AuthorizationParameter);
+-        Assert.Equal("/api/v3.0/get_current_user", request.Path);
+-    }
+-
+-    [Fact]
+-    public async Task ExpensesQueryMapsSharesAndDoesNotReturnDeletedExpenses()
+-    {
+-        var handler = new CaptureHandler(response(
+-            HttpStatusCode.OK,
+-            """
+-            {
+-              "expenses": [
+-                {
+-                  "id": 901,
+-                  "description": "Weekly shop",
+-                  "details": "Household food",
+-                  "cost": "42.30",
+-                  "currency_code": "EUR",
+-                  "date": "2026-07-23T12:00:00Z",
+-                  "group_id": 55,
+-                  "category": { "id": 12, "name": "Groceries" },
+-                  "users": [
+-                    {
+-                      "user_id": 17,
+-                      "user": { "id": 17, "first_name": "Alan" },
+-                      "paid_share": "42.30",
+-                      "owed_share": "21.15"
+-                    },
+-                    {
+-                      "user_id": 18,
+-                      "user": { "id": 18, "first_name": "Yanica" },
+-                      "paid_share": "0.00",
+-                      "owed_share": "21.15"
+-                    }
+-                  ]
+-                },
+-                {
+-                  "id": 902,
+-                  "description": "Deleted",
+-                  "cost": "5.00",
+-                  "deleted_at": "2026-07-23T13:00:00Z"
+-                }
+-              ]
+-            }
+-            """));
+-        var client = createClient(handler);
+-
+-        var expenses = await client.GetExpensesAsync(
+-            new SplitwiseExpenseQuery(GroupId: 55, Limit: 25),
+-            CancellationToken.None);
+-
+-        var expense = Assert.Single(expenses);
+-        Assert.Equal(42.30m, expense.Cost);
+-        Assert.Equal("Groceries", expense.CategoryName);
+-        Assert.Collection(
+-            expense.Participants,
+-            share =>
+-            {
+-                Assert.Equal("Alan", share.DisplayName);
+-                Assert.Equal(42.30m, share.PaidShare);
+-                Assert.Equal(21.15m, share.OwedShare);
+-            },
+-            share => Assert.Equal("Yanica", share.DisplayName));
+-        Assert.Equal(
+-            "/api/v3.0/get_expenses?limit=25&offset=0&group_id=55",
+-            Assert.Single(handler.Requests).PathAndQuery);
+-    }
+-
+-    [Fact]
+-    public async Task CreateExpenseSendsExactFlattenedSharesAndChecksErrors()
+-    {
+-        var successHandler = new CaptureHandler(response(
+-            HttpStatusCode.OK,
+-            """
+-            {
+-              "expenses": [
+-                {
+-                  "id": 903,
+-                  "description": "Dinner",
+-                  "cost": "10.00",
+-                  "currency_code": "EUR",
+-                  "date": "2026-07-23T12:00:00Z",
+-                  "group_id": 55,
+-                  "users": []
+-                }
+-              ],
+-              "errors": {}
+-            }
+-            """));
+-        var client = createClient(successHandler);
+-        var shares = SplitwiseExpenseAllocator.AllocateEqually(10m, 17, [17, 18, 19]);
+-
+-        var created = await client.CreateExpenseAsync(
+-            new SplitwiseExpenseCommand(
+-                "Dinner",
+-                10m,
+-                55,
+-                "EUR",
+-                DateTimeOffset.Parse("2026-07-23T12:00:00Z"),
+-                15,
+-                "Family meal",
+-                shares),
+-            CancellationToken.None);
+-
+-        Assert.Equal(903, created.Id);
+-        var body = Assert.Single(successHandler.Requests).Body;
+-        Assert.Contains("\"users__0__paid_share\":\"10.00\"", body);
+-        Assert.Contains("\"users__0__owed_share\":\"3.34\"", body);
+-        Assert.Contains("\"users__1__owed_share\":\"3.33\"", body);
+-        Assert.Contains("\"users__2__owed_share\":\"3.33\"", body);
+-        Assert.Contains("\"group_id\":55", body);
+-        Assert.Contains("\"category_id\":15", body);
+-
+-        var rejectedClient = createClient(new CaptureHandler(response(
+-            HttpStatusCode.OK,
+-            """{ "expenses": [], "errors": { "base": ["invalid split"] } }""")));
+-        await Assert.ThrowsAsync<SplitwiseValidationException>(() =>
+-            rejectedClient.CreateExpenseAsync(
+-                new SplitwiseExpenseCommand(
+-                    "Dinner",
+-                    10m,
+-                    55,
+-                    "EUR",
+-                    DateTimeOffset.UtcNow,
+-                    null,
+-                    null,
+-                    shares),
+-                CancellationToken.None));
+-    }
+-
+-    [Fact]
+-    public async Task UpstreamFailuresNeverExposeTokenOrResponseBody()
+-    {
+-        const string secretBody = "personal-api-key plus private upstream diagnostics";
+-        var client = createClient(new CaptureHandler(response(
+-            HttpStatusCode.InternalServerError,
+-            secretBody)));
+-
+-        var exception = await Assert.ThrowsAsync<SplitwiseIntegrationException>(() =>
+-            client.GetGroupsAsync(CancellationToken.None));
+-
+-        Assert.DoesNotContain("personal-api-key", exception.Message);
+-        Assert.DoesNotContain("private upstream diagnostics", exception.Message);
+-    }
+-
+-    [Fact]
+-    public async Task UpstreamValidationAndPermissionFailuresRemainActionable()
+-    {
+-        var validationClient = createClient(new CaptureHandler(response(
+-            HttpStatusCode.BadRequest,
+-            """{ "errors": { "base": ["private diagnostics"] } }""")));
+-        var permissionClient = createClient(new CaptureHandler(response(
+-            HttpStatusCode.Forbidden,
+-            """{ "error": "private diagnostics" }""")));
+-
+-        var validation = await Assert.ThrowsAsync<SplitwiseValidationException>(() =>
+-            validationClient.GetGroupsAsync(CancellationToken.None));
+-        var permission = await Assert.ThrowsAsync<SplitwisePermissionException>(() =>
+-            permissionClient.GetGroupsAsync(CancellationToken.None));
+-
+-        Assert.Contains("rejected", validation.Message, StringComparison.OrdinalIgnoreCase);
+-        Assert.Contains("did not allow", permission.Message, StringComparison.OrdinalIgnoreCase);
+-        Assert.DoesNotContain("private diagnostics", validation.Message);
+-        Assert.DoesNotContain("private diagnostics", permission.Message);
+-    }
+-
+-    [Fact]
+-    public async Task MalformedFinancialDataIsRejectedInsteadOfInventingZeroValues()
+-    {
+-        var client = createClient(new CaptureHandler(response(
+-            HttpStatusCode.OK,
+-            """
+-            {
+-              "expenses": [
+-                {
+-                  "id": 901,
+-                  "description": "Unreadable",
+-                  "cost": "not-money",
+-                  "currency_code": "EUR",
+-                  "date": "2026-07-23T12:00:00Z",
+-                  "users": []
+-                }
+-              ]
+-            }
+-            """)));
+-
+-        var exception = await Assert.ThrowsAsync<SplitwiseIntegrationException>(() =>
+-            client.GetExpensesAsync(new SplitwiseExpenseQuery(), CancellationToken.None));
+-
+-        Assert.Contains("unreadable", exception.Message, StringComparison.OrdinalIgnoreCase);
+-    }
+-
+-    [Fact]
+-    public async Task DisabledConfigurationDoesNotContactSplitwise()
+-    {
+-        var handler = new CaptureHandler();
+-        var client = createClient(handler, enabled: false);
+-
+-        await Assert.ThrowsAsync<SplitwiseNotConfiguredException>(() =>
+-            client.GetFriendsAsync(CancellationToken.None));
+-
+-        Assert.Empty(handler.Requests);
+-    }
+-
+-    private static SplitwiseClient createClient(
+-        HttpMessageHandler handler,
+-        bool enabled = true)
+-    {
+-        var httpClient = new HttpClient(handler)
+-        {
+-            BaseAddress = new Uri("https://secure.splitwise.com/api/v3.0/")
+-        };
+-        return new SplitwiseClient(
+-            httpClient,
+-            Options.Create(new SplitwiseOptions
+-            {
+-                Enabled = enabled,
+-                AccessToken = "personal-api-key",
+-                DefaultCurrency = "EUR"
+-            }));
+-    }
+-
+-    private static HttpResponseMessage response(
+-        HttpStatusCode statusCode,
+-        string content) => new(statusCode)
+-        {
+-            Content = new StringContent(content, Encoding.UTF8, "application/json")
+-        };
+-
+-    private sealed record CapturedRequest(
+-        string Path,
+-        string PathAndQuery,
+-        string Body,
+-        string? AuthorizationScheme,
+-        string? AuthorizationParameter);
+-
+-    private sealed class CaptureHandler(
+-        params HttpResponseMessage[] responses) : HttpMessageHandler
+-    {
+-        private readonly Queue<HttpResponseMessage> remainingResponses = new(responses);
+-
+-        public List<CapturedRequest> Requests { get; } = [];
+-
+-        protected override async Task<HttpResponseMessage> SendAsync(
+-            HttpRequestMessage request,
+-            CancellationToken cancellationToken)
+-        {
+-            var body = request.Content is null
+-                ? string.Empty
+-                : await request.Content.ReadAsStringAsync(cancellationToken);
+-            Requests.Add(new CapturedRequest(
+-                request.RequestUri?.AbsolutePath ?? string.Empty,
+-                request.RequestUri?.PathAndQuery ?? string.Empty,
+-                body,
+-                request.Headers.Authorization?.Scheme,
+-                request.Headers.Authorization?.Parameter));
+-            if (remainingResponses.Count == 0)
+-            {
+-                throw new InvalidOperationException("Unexpected Splitwise request.");
+-            }
+-
+-            return remainingResponses.Dequeue();
+-        }
+-    }
+-}
+--- a/tests/HouseHub.Api.Tests/SplitwiseEndpointTests.cs
++++ /dev/null
+@@ -1,226 +0,0 @@
+-using System.Net;
+-using System.Net.Http.Json;
+-using HouseHub.Api.Features.Splitwise;
+-using Microsoft.AspNetCore.Hosting;
+-using Microsoft.AspNetCore.Mvc.Testing;
+-using Microsoft.Data.Sqlite;
+-using Microsoft.Extensions.Configuration;
+-using Microsoft.Extensions.DependencyInjection;
+-using Microsoft.Extensions.DependencyInjection.Extensions;
+-using Xunit;
+-
+-namespace HouseHub.Api.Tests;
+-
+-public sealed class SplitwiseEndpointTests
+-{
+-    [Fact]
+-    public async Task ReadsLiveDataFromTheServerOnlyIntegration()
+-    {
+-        await using var application = new SplitwiseApiFactory();
+-        using var client = application.CreateClient();
+-
+-        var status = await client.GetFromJsonAsync<SplitwiseStatus>(
+-            "/api/integrations/splitwise/status");
+-        var groups = await client.GetFromJsonAsync<SplitwiseDataSnapshot<SplitwiseGroup>>(
+-            "/api/integrations/splitwise/groups");
+-        var expenses = await client.GetFromJsonAsync<SplitwiseDataSnapshot<SplitwiseExpense>>(
+-            "/api/integrations/splitwise/expenses?groupId=55&limit=25");
+-
+-        Assert.NotNull(status);
+-        Assert.Equal(SplitwiseStates.Connected, status.State);
+-        Assert.Equal("Alan", status.CurrentUser?.DisplayName);
+-        Assert.Equal(55, status.DefaultGroupId);
+-        Assert.Equal("EUR", status.DefaultCurrency);
+-        Assert.Equal("Family", Assert.Single(groups!.Items).Name);
+-        Assert.Equal("Weekly shop", Assert.Single(expenses!.Items).Description);
+-        Assert.Equal(55, application.FakeClient.LastExpenseQuery?.GroupId);
+-        Assert.Equal(25, application.FakeClient.LastExpenseQuery?.Limit);
+-    }
+-
+-    [Fact]
+-    public async Task CreateRequiresParentModeAndUsesValidatedShares()
+-    {
+-        await using var application = new SplitwiseApiFactory();
+-        using var client = application.CreateClient();
+-        var request = new CreateSplitwiseExpenseRequest(
+-            "Dinner",
+-            12.01m,
+-            55,
+-            17,
+-            [17, 18],
+-            "EUR",
+-            DateTimeOffset.Parse("2026-07-25T12:00:00Z"),
+-            12,
+-            "Family meal");
+-
+-        var unauthorized = await client.PostAsJsonAsync(
+-            "/api/integrations/splitwise/expenses",
+-            request);
+-
+-        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+-        Assert.Null(application.FakeClient.LastCreateCommand);
+-
+-        var unlockResponse = await client.PostAsJsonAsync(
+-            "/api/parent-mode/unlock",
+-            new { pin = "1357" });
+-        unlockResponse.EnsureSuccessStatusCode();
+-        var session = await unlockResponse.Content.ReadFromJsonAsync<ParentSessionResponse>();
+-        client.DefaultRequestHeaders.Add("X-Parent-Mode", session!.Token);
+-
+-        var response = await client.PostAsJsonAsync(
+-            "/api/integrations/splitwise/expenses",
+-            request);
+-
+-        response.EnsureSuccessStatusCode();
+-        var created = await response.Content.ReadFromJsonAsync<SplitwiseExpense>();
+-        Assert.Equal(901, created?.Id);
+-        var command = Assert.IsType<SplitwiseExpenseCommand>(
+-            application.FakeClient.LastCreateCommand);
+-        Assert.Collection(
+-            command.Shares,
+-            payer =>
+-            {
+-                Assert.Equal(17, payer.UserId);
+-                Assert.Equal(12.01m, payer.PaidShare);
+-                Assert.Equal(6.01m, payer.OwedShare);
+-            },
+-            participant =>
+-            {
+-                Assert.Equal(18, participant.UserId);
+-                Assert.Equal(0m, participant.PaidShare);
+-                Assert.Equal(6m, participant.OwedShare);
+-            });
+-    }
+-
+-    private sealed record ParentSessionResponse(string Token, DateTimeOffset ExpiresAt);
+-
+-    private sealed class SplitwiseApiFactory : WebApplicationFactory<Program>
+-    {
+-        private readonly string temporaryRoot = Path.Combine(
+-            Path.GetTempPath(),
+-            $"househub-splitwise-api-tests-{Guid.NewGuid():N}");
+-
+-        public FakeSplitwiseClient FakeClient { get; } = new();
+-
+-        public SplitwiseApiFactory() => Directory.CreateDirectory(temporaryRoot);
+-
+-        protected override void ConfigureWebHost(IWebHostBuilder builder)
+-        {
+-            var connectionString = $"Data Source={Path.Combine(temporaryRoot, "househub.db")}";
+-            builder.UseEnvironment("Testing");
+-            builder.UseSetting("ConnectionStrings:HouseHub", connectionString);
+-            builder.ConfigureAppConfiguration((_, configuration) =>
+-            {
+-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+-                {
+-                    ["ConnectionStrings:HouseHub"] = connectionString,
+-                    ["DataProtection:KeysPath"] = Path.Combine(temporaryRoot, "keys"),
+-                    ["ParentMode:Pin"] = "1357",
+-                    ["ParentMode:SessionMinutes"] = "5",
+-                    ["Splitwise:Enabled"] = "true",
+-                    ["Splitwise:AccessToken"] = "test-token-never-sent",
+-                    ["Splitwise:DefaultGroupId"] = "55",
+-                    ["Splitwise:DefaultCurrency"] = "EUR"
+-                });
+-            });
+-            builder.ConfigureServices(services =>
+-            {
+-                services.RemoveAll<ISplitwiseClient>();
+-                services.AddSingleton<ISplitwiseClient>(FakeClient);
+-            });
+-        }
+-
+-        public override async ValueTask DisposeAsync()
+-        {
+-            await base.DisposeAsync();
+-            SqliteConnection.ClearAllPools();
+-            if (Directory.Exists(temporaryRoot))
+-            {
+-                Directory.Delete(temporaryRoot, recursive: true);
+-            }
+-        }
+-    }
+-
+-    private sealed class FakeSplitwiseClient : ISplitwiseClient
+-    {
+-        private static readonly SplitwisePerson CurrentUser = new(17, "Alan", null);
+-        private static readonly SplitwisePerson OtherMember = new(18, "Yanica", null);
+-        private static readonly SplitwiseGroup FamilyGroup = new(
+-            55,
+-            "Family",
+-            "home",
+-            [CurrentUser, OtherMember]);
+-        private static readonly SplitwiseCategoryGroup FoodCategory = new(
+-            1,
+-            "Food and drink",
+-            null,
+-            [new SplitwiseCategory(12, "Groceries", null)]);
+-
+-        public SplitwiseExpenseQuery? LastExpenseQuery { get; private set; }
+-        public SplitwiseExpenseCommand? LastCreateCommand { get; private set; }
+-
+-        public Task<SplitwisePerson> GetCurrentUserAsync(
+-            CancellationToken cancellationToken) => Task.FromResult(CurrentUser);
+-
+-        public Task<IReadOnlyList<SplitwiseGroup>> GetGroupsAsync(
+-            CancellationToken cancellationToken) =>
+-            Task.FromResult<IReadOnlyList<SplitwiseGroup>>([FamilyGroup]);
+-
+-        public Task<IReadOnlyList<SplitwiseFriend>> GetFriendsAsync(
+-            CancellationToken cancellationToken) =>
+-            Task.FromResult<IReadOnlyList<SplitwiseFriend>>(
+-                [new SplitwiseFriend(18, "Yanica", null)]);
+-
+-        public Task<IReadOnlyList<SplitwiseCategoryGroup>> GetCategoriesAsync(
+-            CancellationToken cancellationToken) =>
+-            Task.FromResult<IReadOnlyList<SplitwiseCategoryGroup>>([FoodCategory]);
+-
+-        public Task<IReadOnlyList<SplitwiseExpense>> GetExpensesAsync(
+-            SplitwiseExpenseQuery query,
+-            CancellationToken cancellationToken)
+-        {
+-            LastExpenseQuery = query;
+-            return Task.FromResult<IReadOnlyList<SplitwiseExpense>>(
+-            [
+-                new SplitwiseExpense(
+-                    900,
+-                    "Weekly shop",
+-                    null,
+-                    40m,
+-                    "EUR",
+-                    DateTimeOffset.Parse("2026-07-24T12:00:00Z"),
+-                    55,
+-                    12,
+-                    "Groceries",
+-                    [
+-                        new SplitwiseExpenseParticipant(17, "Alan", 40m, 20m),
+-                        new SplitwiseExpenseParticipant(18, "Yanica", 0m, 20m)
+-                    ])
+-            ]);
+-        }
+-
+-        public Task<SplitwiseExpense> CreateExpenseAsync(
+-            SplitwiseExpenseCommand command,
+-            CancellationToken cancellationToken)
+-        {
+-            LastCreateCommand = command;
+-            return Task.FromResult(new SplitwiseExpense(
+-                901,
+-                command.Description,
+-                command.Details,
+-                command.Amount,
+-                command.CurrencyCode,
+-                command.Date,
+-                command.GroupId,
+-                command.CategoryId,
+-                "Groceries",
+-                command.Shares
+-                    .Select(share => new SplitwiseExpenseParticipant(
+-                        share.UserId,
+-                        share.UserId == 17 ? "Alan" : "Yanica",
+-                        share.PaidShare,
+-                        share.OwedShare))
+-                    .ToArray()));
+-        }
+-    }
+-}
+--- a/tests/HouseHub.Api.Tests/SplitwiseServiceTests.cs
++++ /dev/null
+@@ -1,234 +0,0 @@
+-using HouseHub.Api.Configuration;
+-using HouseHub.Api.Features.Splitwise;
+-using Microsoft.Extensions.Options;
+-using Xunit;
+-
+-namespace HouseHub.Api.Tests;
+-
+-public sealed class SplitwiseServiceTests
+-{
+-    [Fact]
+-    public async Task DisabledStatusAndSnapshotsAreHonestAndDoNotCallClient()
+-    {
+-        var client = new StubSplitwiseClient();
+-        var service = createService(client, enabled: false);
+-
+-        var status = await service.GetStatusAsync(CancellationToken.None);
+-        var expenses = await service.GetExpensesAsync(
+-            new SplitwiseExpenseQuery(),
+-            CancellationToken.None);
+-
+-        Assert.Equal(SplitwiseStates.Disabled, status.State);
+-        Assert.Equal(SplitwiseStates.NotConfigured, expenses.State);
+-        Assert.Empty(expenses.Items);
+-        Assert.Equal(0, client.CallCount);
+-    }
+-
+-    [Fact]
+-    public async Task TemporaryFailureReturnsUnavailableInsteadOfInventingData()
+-    {
+-        var client = new StubSplitwiseClient
+-        {
+-            Exception = new SplitwiseIntegrationException(
+-                "House Hub could not reach Splitwise.")
+-        };
+-        var service = createService(client);
+-
+-        var status = await service.GetStatusAsync(CancellationToken.None);
+-        var groups = await service.GetGroupsAsync(CancellationToken.None);
+-
+-        Assert.Equal(SplitwiseStates.Unavailable, status.State);
+-        Assert.Equal(SplitwiseStates.Unavailable, groups.State);
+-        Assert.Empty(groups.Items);
+-        Assert.Contains("could not reach", groups.Message, StringComparison.OrdinalIgnoreCase);
+-    }
+-
+-    [Fact]
+-    public async Task CreateValidatesAndAllocatesExactCentsBeforeCallingSplitwise()
+-    {
+-        var client = new StubSplitwiseClient();
+-        var service = createService(client);
+-
+-        await service.CreateExpenseAsync(
+-            new CreateSplitwiseExpenseRequest(
+-                "Weekly shop",
+-                10m,
+-                55,
+-                17,
+-                [17, 18, 19],
+-                "eur",
+-                DateTimeOffset.Parse("2026-07-23T12:00:00Z"),
+-                12,
+-                "Family groceries"),
+-            CancellationToken.None);
+-
+-        var command = Assert.IsType<SplitwiseExpenseCommand>(client.LastCreateCommand);
+-        Assert.Equal("EUR", command.CurrencyCode);
+-        Assert.Collection(
+-            command.Shares,
+-            share =>
+-            {
+-                Assert.Equal(10m, share.PaidShare);
+-                Assert.Equal(3.34m, share.OwedShare);
+-            },
+-            share => Assert.Equal(3.33m, share.OwedShare),
+-            share => Assert.Equal(3.33m, share.OwedShare));
+-    }
+-
+-    [Fact]
+-    public async Task CreateRejectsPeopleOutsideTheSelectedGroupBeforeWriting()
+-    {
+-        var client = new StubSplitwiseClient();
+-        var service = createService(client);
+-
+-        var exception = await Assert.ThrowsAsync<SplitwiseValidationException>(() =>
+-            service.CreateExpenseAsync(
+-                new CreateSplitwiseExpenseRequest(
+-                    "Weekly shop",
+-                    10m,
+-                    55,
+-                    17,
+-                    [17, 999],
+-                    "EUR",
+-                    null,
+-                    null,
+-                    null),
+-                CancellationToken.None));
+-
+-        Assert.Contains("do not belong", exception.Message, StringComparison.OrdinalIgnoreCase);
+-        Assert.Null(client.LastCreateCommand);
+-    }
+-
+-    [Fact]
+-    public async Task NonGroupExpenseRequiresAnExplicitFriend()
+-    {
+-        var client = new StubSplitwiseClient();
+-        var service = createService(client);
+-
+-        var exception = await Assert.ThrowsAsync<SplitwiseValidationException>(() =>
+-            service.CreateExpenseAsync(
+-                new CreateSplitwiseExpenseRequest(
+-                    "Coffee",
+-                    4m,
+-                    0,
+-                    17,
+-                    [17],
+-                    "EUR",
+-                    null,
+-                    null,
+-                    null),
+-                CancellationToken.None));
+-
+-        Assert.Contains("at least one friend", exception.Message, StringComparison.OrdinalIgnoreCase);
+-        Assert.Null(client.LastCreateCommand);
+-    }
+-
+-    private static SplitwiseService createService(
+-        StubSplitwiseClient client,
+-        bool enabled = true) => new(
+-        client,
+-        Options.Create(new SplitwiseOptions
+-        {
+-            Enabled = enabled,
+-            AccessToken = "personal-api-key",
+-            DefaultGroupId = 55,
+-            DefaultCurrency = "EUR"
+-        }),
+-        new FixedTimeProvider(DateTimeOffset.Parse("2026-07-23T12:00:00Z")));
+-
+-    private sealed class StubSplitwiseClient : ISplitwiseClient
+-    {
+-        public Exception? Exception { get; init; }
+-        public int CallCount { get; private set; }
+-        public SplitwiseExpenseCommand? LastCreateCommand { get; private set; }
+-
+-        public Task<SplitwisePerson> GetCurrentUserAsync(CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            return Task.FromResult(new SplitwisePerson(17, "Alan", null));
+-        }
+-
+-        public Task<IReadOnlyList<SplitwiseGroup>> GetGroupsAsync(
+-            CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            return Task.FromResult<IReadOnlyList<SplitwiseGroup>>(
+-            [
+-                new SplitwiseGroup(
+-                    55,
+-                    "Family",
+-                    "home",
+-                    [
+-                        new SplitwisePerson(17, "Alan", null),
+-                        new SplitwisePerson(18, "Yanica", null),
+-                        new SplitwisePerson(19, "Household", null)
+-                    ])
+-            ]);
+-        }
+-
+-        public Task<IReadOnlyList<SplitwiseFriend>> GetFriendsAsync(
+-            CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            return Task.FromResult<IReadOnlyList<SplitwiseFriend>>(
+-            [
+-                new SplitwiseFriend(18, "Yanica", null)
+-            ]);
+-        }
+-
+-        public Task<IReadOnlyList<SplitwiseCategoryGroup>> GetCategoriesAsync(
+-            CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            return Task.FromResult<IReadOnlyList<SplitwiseCategoryGroup>>(
+-            [
+-                new SplitwiseCategoryGroup(
+-                    1,
+-                    "Food and drink",
+-                    null,
+-                    [new SplitwiseCategory(12, "Groceries", null)])
+-            ]);
+-        }
+-
+-        public Task<IReadOnlyList<SplitwiseExpense>> GetExpensesAsync(
+-            SplitwiseExpenseQuery query,
+-            CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            return Task.FromResult<IReadOnlyList<SplitwiseExpense>>([]);
+-        }
+-
+-        public Task<SplitwiseExpense> CreateExpenseAsync(
+-            SplitwiseExpenseCommand command,
+-            CancellationToken cancellationToken)
+-        {
+-            countAndThrowIfNeeded();
+-            LastCreateCommand = command;
+-            return Task.FromResult(new SplitwiseExpense(
+-                1,
+-                command.Description,
+-                command.Details,
+-                command.Amount,
+-                command.CurrencyCode,
+-                command.Date,
+-                command.GroupId,
+-                command.CategoryId,
+-                null,
+-                []));
+-        }
+-
+-        private void countAndThrowIfNeeded()
+-        {
+-            CallCount++;
+-            if (Exception is not null)
+-            {
+-                throw Exception;
+-            }
+-        }
+-    }
+-
+-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+-    {
+-        public override DateTimeOffset GetUtcNow() => now;
+-    }
+-}
+--- /dev/null
++++ b/tests/HouseHub.Api.Tests/HouseHubRemovalRegressionTests.cs
+@@ -0,0 +1,93 @@
++using System.Net;
++using System.Net.Http.Json;
++using HouseHub.Api.Features.ParentMode;
++using HouseHub.Api.Features.Settings;
++using Microsoft.AspNetCore.Hosting;
++using Microsoft.AspNetCore.Mvc.Testing;
++using Microsoft.AspNetCore.Routing;
++using Microsoft.Data.Sqlite;
++using Microsoft.Extensions.Configuration;
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.Options;
++using Xunit;
++namespace HouseHub.Api.Tests;
++public sealed class HouseHubRemovalRegressionTests
++{
++    [Fact]
++    public void DefaultSession_LastAnHourAndManualLockStillWorks()
++    {
++        var clock = new TestClock();
++        var service = new ParentModeService(Options.Create(new ParentModeOptions { Pin = "1357" }), clock);
++        var session = service.Unlock("1357")!;
++        Assert.Equal(clock.GetUtcNow().AddMinutes(60), session.ExpiresAt);
++        clock.Advance(TimeSpan.FromMinutes(59));
++        Assert.NotNull(service.ValidateAndTouch(session.Token));
++        service.Lock(session.Token);
++        Assert.Null(service.ValidateAndTouch(session.Token));
++        Assert.Null(service.Unlock("9999"));
++    }
++    [Fact]
++    public void DefaultSession_ExpiresAt60Minutes()
++    {
++        var clock = new TestClock();
++        var service = new ParentModeService(Options.Create(new ParentModeOptions { Pin = "1357" }), clock);
++        var session = service.Unlock("1357")!;
++        clock.Advance(TimeSpan.FromMinutes(60));
++        Assert.Null(service.ValidateAndTouch(session.Token));
++    }
++    [Fact]
++    public async Task RemovedIntegrations_HaveNoRoutesAndSettingsShowActualSessionLength()
++    {
++        await using var app = new RegressionFactory();
++        using var client = app.CreateClient();
++        var routes = app.Services.GetRequiredService<EndpointDataSource>().Endpoints
++            .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText ?? "").ToArray();
++        Assert.DoesNotContain(routes, route => route.Contains("our-groceries", StringComparison.OrdinalIgnoreCase));
++        Assert.DoesNotContain(routes, route => route.Contains("splitwise", StringComparison.OrdinalIgnoreCase));
++        Assert.Contains(routes, route => route == "/api/household-data/{key}");
++        var settings = await client.GetFromJsonAsync<HouseholdSettingsDto>("/api/settings");
++        Assert.Equal(60, settings!.ParentSessionMinutes);
++        var denied = await client.PutAsJsonAsync("/api/settings", new UpdateHouseholdSettingsRequest("Test", "en-GB", "Europe/Malta", 5, true));
++        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
++        var session = await (await client.PostAsJsonAsync("/api/parent-mode/unlock", new { pin = "1357" }))
++            .Content.ReadFromJsonAsync<ParentModeSession>();
++        Assert.InRange((session!.ExpiresAt - DateTimeOffset.UtcNow).TotalMinutes, 59.9, 60.1);
++        client.DefaultRequestHeaders.Add("X-Parent-Mode", session.Token);
++        var saved = await client.PutAsJsonAsync("/api/settings", new UpdateHouseholdSettingsRequest("Test", "en-GB", "Europe/Malta", 5, true));
++        saved.EnsureSuccessStatusCode();
++        Assert.Equal(60, (await saved.Content.ReadFromJsonAsync<HouseholdSettingsDto>())!.ParentSessionMinutes);
++    }
++    private sealed class TestClock : TimeProvider
++    {
++        private DateTimeOffset current = DateTimeOffset.Parse("2026-11-29T10:00:00Z");
++        public override DateTimeOffset GetUtcNow() => current;
++        public void Advance(TimeSpan elapsed) => current += elapsed;
++    }
++    private sealed class RegressionFactory : WebApplicationFactory<Program>
++    {
++        private readonly string root = Path.Combine(Path.GetTempPath(), $"househub-removal-tests-{Guid.NewGuid():N}");
++        public RegressionFactory() => Directory.CreateDirectory(root);
++        protected override void ConfigureWebHost(IWebHostBuilder builder)
++        {
++            var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
++            while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "src", "HouseHub.Api")))
++                directory = directory.Parent;
++            builder.UseContentRoot(Path.Combine(directory!.FullName, "src", "HouseHub.Api"));
++            builder.UseEnvironment("Testing");
++            builder.UseSetting("ConnectionStrings:HouseHub", $"Data Source={Path.Combine(root, "househub.db")}");
++            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
++            {
++                ["ConnectionStrings:HouseHub"] = $"Data Source={Path.Combine(root, "househub.db")}",
++                ["DataProtection:KeysPath"] = Path.Combine(root, "keys"),
++                ["ParentMode:Pin"] = "1357",
++                ["ParentMode:SessionMinutes"] = "60"
++            }));
++        }
++        public override async ValueTask DisposeAsync()
++        {
++            await base.DisposeAsync();
++            SqliteConnection.ClearAllPools();
++            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
++        }
++    }
++}

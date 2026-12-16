@@ -1,0 +1,173 @@
+/* Shell status bar: ambient household readings, present on every page. */
+.status-bar {
+  position: fixed;
+  z-index: 25;
+  inset: auto 0 0 var(--sidebar-width);
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  height: calc(var(--status-bar-height) + env(safe-area-inset-bottom));
+  padding: 8px 36px calc(8px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 2px solid var(--line);
+}
+
+.status-chip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: var(--canvas);
+  border: 2px solid var(--line);
+  text-align: left;
+}
+
+.status-chip--static { cursor: default; }
+
+button.status-chip, a.status-chip {
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+button.status-chip:hover, a.status-chip:hover { background: var(--canvas-deep); }
+
+.status-chip__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+}
+
+.status-chip__copy small {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.status-chip__copy strong {
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.weather-artwork--status { width: 34px; height: 34px; }
+
+.status-chip__caret {
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: transform 160ms ease;
+}
+
+.status-chip__caret--open { transform: rotate(180deg); }
+
+.status-chip--empty { color: var(--ink-soft); border-color: var(--line-soft); }
+.status-chip--empty .status-chip__copy strong { color: var(--ink-soft); }
+
+.status-chip--low {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent-dark);
+}
+
+/* A running appliance is informational, not a problem, so it is marked without the alarm colour. */
+.status-chip--running { border-color: var(--green); }
+.status-chip--running .status-chip__copy strong { color: var(--green); }
+
+.status-chip--low .status-chip__copy small { color: rgba(255, 255, 255, 0.82); }
+
+/* Home battery and solar share one chip, so it takes the width of roughly two. */
+.status-chip--energy { flex: 1.7; }
+
+.status-energy { flex: 1; min-width: 0; display: flex; align-items: stretch; }
+
+.status-energy__reading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 10px;
+  line-height: 1.15;
+}
+
+.status-energy__reading:first-child { padding-left: 0; }
+.status-energy__reading + .status-energy__reading { border-left: 2px solid var(--line-soft); }
+
+.status-energy__reading small {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.status-energy__reading strong {
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-energy__reading--empty strong { color: var(--ink-soft); }
+.status-energy__reading--low strong { color: var(--accent-dark); }
+
+.status-chip-anchor { position: relative; flex: 1; min-width: 0; display: flex; }
+
+.status-popover {
+  position: absolute;
+  z-index: 26;
+  inset: auto 0 calc(100% + 8px) auto;
+  min-width: 232px;
+  padding: 12px;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.status-popover__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+
+.status-popover__list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  font-size: 14px;
+}
+
+.status-popover__list li > .status-device__copy { flex: 1; min-width: 0; display: block; overflow: hidden; }
+.status-device__copy > span,
+.status-device__copy > small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.status-device__copy > small { margin-top: 2px; color: var(--ink-soft); font-size: 10px; }
+.status-popover__list li strong { font-variant-numeric: tabular-nums; }
+
+.status-device--low { color: var(--accent-dark); background: rgba(221, 56, 47, 0.1); }
+
+.status-popover__empty { margin: 0; font-size: 13px; color: var(--ink-soft); }
+
+.bin-bag { flex-shrink: 0; }
+.bin-bag--dimmed { opacity: 0.55; }
+
+@media (max-width: 1080px) {
+  /* The mobile navigation owns the very bottom, so the status bar sits directly above it. */
+  .status-bar { inset: auto 0 68px 0; padding: 8px 24px; height: var(--status-bar-height); }
+}
+
+@media (max-width: 860px) {
+  .status-bar { gap: 7px; padding-inline: 14px; }
+  .status-chip { gap: 7px; padding: 0 9px; }
+  .status-chip__copy small { display: none; }
+  .status-chip__caret { display: none; }
+  /* The grouped readings keep their labels: "48%" and "0 W" are ambiguous without them. */
+  .status-energy__reading { padding: 0 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-chip__caret, button.status-chip, a.status-chip { transition: none; }
+}

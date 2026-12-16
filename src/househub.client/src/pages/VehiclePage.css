@@ -1,0 +1,237 @@
+.vehicle-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.vehicle-profile-notes {
+  display: block;
+  margin-top: 11px;
+  color: var(--ink-soft);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.vehicle-documents {
+  margin-top: 17px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.vehicle-section-heading,
+.vehicle-section-heading > div {
+  display: flex;
+  align-items: center;
+}
+
+.vehicle-section-heading {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.vehicle-section-heading > div {
+  gap: 6px;
+}
+
+.vehicle-section-heading h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.vehicle-documents__empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+
+.vehicle-document-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vehicle-document-chip {
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  background: var(--paper);
+  border: 1px solid var(--line-soft);
+}
+
+.vehicle-document-chip > a {
+  min-width: 0;
+  max-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.vehicle-document-chip > a > span {
+  min-width: 0;
+}
+
+.vehicle-document-chip strong,
+.vehicle-document-chip small {
+  display: block;
+}
+
+.vehicle-document-chip strong {
+  overflow: hidden;
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vehicle-document-chip small {
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 7.5px;
+}
+
+.vehicle-document-chip > button {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line-soft);
+  cursor: pointer;
+}
+
+.vehicle-document-chip > button:hover {
+  color: var(--accent);
+  background: var(--canvas);
+}
+
+.vehicle-document-upload {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  color: var(--accent);
+  background: var(--paper);
+  border: 1px dashed var(--accent);
+  cursor: pointer;
+  font-size: 8.5px;
+  font-weight: 780;
+}
+
+.service-entry {
+  padding-right: 19px;
+}
+
+.service-entry__summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.service-entry__summary > strong {
+  margin-right: 3px;
+  white-space: nowrap;
+}
+
+.service-entry__summary > button,
+.vehicle-reminder__actions > button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.service-entry__summary > button:hover,
+.vehicle-reminder__actions > button:hover {
+  color: var(--accent);
+  border-color: var(--line-soft);
+}
+
+.service-entry__documents {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.vehicle-reminder {
+  align-items: flex-start;
+  padding: 10px;
+}
+
+.vehicle-reminder__content {
+  min-width: 0;
+  flex: 1;
+}
+
+.vehicle-reminder__content > strong,
+.vehicle-reminder__content > small,
+.vehicle-reminder__content > em {
+  display: block;
+}
+
+.vehicle-reminder__content > small {
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: 8px;
+}
+
+.vehicle-reminder__content > em {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 8px;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.vehicle-reminder__actions {
+  display: flex;
+  align-items: center;
+}
+
+.vehicle-editor {
+  min-height: 100%;
+}
+
+.vehicle-editor__footer {
+  position: sticky;
+  bottom: -22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 3px -22px -22px;
+  padding: 13px 22px calc(13px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 2px solid var(--line);
+  box-shadow: 0 -8px 18px rgba(28, 29, 26, .08);
+}
+
+.vehicle-editor__footer .button--ghost {
+  margin-right: auto;
+  color: var(--accent-dark);
+}
+
+@media (max-width: 760px) {
+  .service-entry__top {
+    align-items: flex-start;
+  }
+
+  .vehicle-document-chip > a {
+    max-width: 190px;
+  }
+}
