@@ -12,8 +12,13 @@ export interface ShoppingProductDraft {
 
 const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 
+export function exactShoppingProducts(items: InventoryItem[], name: string) {
+  const clean = normalize(name)
+  return items.filter((item) => normalize(item.name) === clean)
+}
+
 export function findExactShoppingProduct(items: InventoryItem[], name: string) {
-  return items.find((item) => normalize(item.name) === normalize(name))
+  return exactShoppingProducts(items, name)[0]
 }
 
 export function searchShoppingProducts(items: InventoryItem[], query: string) {
@@ -26,9 +31,11 @@ export function searchShoppingProducts(items: InventoryItem[], query: string) {
 export function addShoppingProduct(state: InventoryPrototypeState, draft: ShoppingProductDraft, target?: ShopTarget): InventoryPrototypeState {
   const name = draft.name.trim().replace(/\s+/g, ' ')
   if (!name) return state
-  const existing = draft.sourceItemId
-    ? state.items.find((item) => item.id === draft.sourceItemId)
-    : findExactShoppingProduct(state.items, name)
+  const matches = draft.sourceItemId
+    ? state.items.filter((item) => item.id === draft.sourceItemId)
+    : exactShoppingProducts(state.items, name)
+  if (matches.length > 1) return state
+  const existing = matches[0]
   // A product removed on another device must not be silently recreated from a stale selection.
   if (draft.sourceItemId && !existing) return state
   if (existing && target && isHiddenInStore(existing, target.storeId)) return state
@@ -46,7 +53,7 @@ export function addShoppingProduct(state: InventoryPrototypeState, draft: Shoppi
   const openLine = state.shopping.find((line) => !line.checked && (
     line.sourceItemId === product.id
     || (!line.sourceItemId && normalize(line.name) === normalize(product.name)
-      && (!line.createdAtGroupId || line.createdAtGroupId === target?.groupId))
+      && !line.createdAtGroupId)
   ))
   return {
     ...state,

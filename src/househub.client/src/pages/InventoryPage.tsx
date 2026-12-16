@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Barcode,
   Camera,
+  CalendarClock,
   Check,
   CircleAlert,
   ImagePlus,
@@ -55,7 +57,10 @@ import { stripLegacyAislePrefix } from '../lib/inventory-naming'
 import { useSharedHouseholdState } from '../lib/use-shared-household-state'
 import { applySharedStateUpdate, type SharedStateUpdate } from '../lib/shared-household-state'
 import { applyAutoRestock, isInventoryItemOnShoppingList, listRestockableItems } from '../lib/shopping-list'
+import { dateToCheck, localCalendarDay, stockDateLabel } from '../lib/stock-dates'
+import { RestockReview } from '../features/inventory/RestockReview'
 import '../styles/inventory-page.css'
+import '../styles/pantry.css'
 
 const emptyInventoryState = (): InventoryPrototypeState => ({ items: [], shopping: [] })
 
@@ -67,13 +72,16 @@ export function InventoryPage() {
   // gets the warn-level check without each call site remembering to ask for it.
   const setState = useCallback(
     (update: SharedStateUpdate<InventoryPrototypeState>) => {
-      inventory.setValue((current) => applyAutoRestock(current, applySharedStateUpdate(current, update)))
+      return inventory.saveValue((current) => applyAutoRestock(current, applySharedStateUpdate(current, update)))
+        .catch(() => null)
     },
-    [inventory.setValue],
+    [inventory.saveValue],
   )
   const [category, setCategory] = useState<string>('All')
   const [filter, setFilter] = useState<InventoryFilter>('all')
   const [query, setQuery] = useState('')
+  const [reviewing, setReviewing] = useState(false)
+  const today = localCalendarDay()
   const [editorItem, setEditorItem] = useState<InventoryItem | 'new' | null>(null)
   const [editorSeed, setEditorSeed] = useState<Partial<InventoryItem> | null>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
@@ -82,14 +90,15 @@ export function InventoryPage() {
   const { showToast } = useToast()
 
   const visibleItems = useMemo(
-    () => filterInventoryItems(state.items, category, query, filter),
-    [category, filter, query, state.items],
+    () => filterInventoryItems(state.items, category, query, filter, today),
+    [category, filter, query, state.items, today],
   )
   const availableCategories = useMemo(() => getInventoryCategories(state), [state])
   const stores = useMemo(() => listShopTargets(resolveShops(shops.value, state)), [shops.value, state])
   const restockable = useMemo(() => listRestockableItems(state), [state])
   const lowCount = state.items.filter((item) => item.quantity > 0 && item.quantity <= item.lowAt).length
   const outCount = state.items.filter((item) => item.quantity === 0).length
+  const dateCount = state.items.filter((item) => dateToCheck(item, today)).length
 
   useEffect(() => {
     if (category !== 'All' && !availableCategories.includes(category)) setCategory('All')
@@ -158,15 +167,39 @@ export function InventoryPage() {
   }
 
   const changeQuantity = (id: string, delta: number) => {
-    setState((current) => ({ ...current, items: adjustInventoryQuantity(current.items, id, delta) }))
+    return setState((current) => ({ ...current, items: adjustInventoryQuantity(current.items, id, delta) }))
   }
 
-  const addToShopping = (item: InventoryItem) => {
-    setState((current) => ({ ...current, shopping: upsertShoppingItem(current.shopping, item) }))
-    showToast(`${item.name} added to the shopping handoff.`, 'success')
+  const addToShopping = async (item: InventoryItem) => {
+    const id = crypto.randomUUID()
+    const saved = await setState((current) => {
+      const latest = current.items.find((candidate) => candidate.id === item.id)
+      if (!latest || isInventoryItemOnShoppingList(current.shopping, latest)) return current
+      return { ...current, shopping: upsertShoppingItem(current.shopping, latest, 1, id) }
+    })
+    if (saved?.shopping.some((line) => line.id === id)) showToast(item.name + ' added to shopping.', 'success')
   }
 
-  const saveItem = (item: InventoryItem) => {
+  const restock = async (selection: ReadonlySet<string>) => {
+    const batch = crypto.randomUUID()
+    const saved = await setState((current) => ({
+      ...current,
+      shopping: listRestockableItems(current)
+        .filter((item) => selection.has(item.id))
+        .reduce((shopping, item, index) => upsertShoppingItem(shopping, item, 1, batch + '-' + index), current.shopping),
+    }))
+    if (saved) {
+      const count = saved.shopping.filter((line) => line.id.startsWith(batch)).length
+      setReviewing(false)
+      showToast(count ? count + ' added to shopping.' : 'The list is already up to date.', 'success')
+    }
+  }
+
+  const saveItem = async (item: InventoryItem) => {
+    if (!parentMode.active) {
+      parentMode.openUnlock()
+      return false
+    }
     const creatingItem = editorItem === 'new'
     const barcodeError = getBarcodeValidationMessage(item.barcode ?? '')
     if (barcodeError) {
@@ -186,7 +219,11 @@ export function InventoryPage() {
     }
 
     let guardedConflict: InventoryItem | undefined
-    setState((current) => {
+    let stale = false
+    const saved = await setState((current) => {
+      const latest = current.items.find((candidate) => candidate.id === item.id)
+      stale = Boolean(editorItem && editorItem !== 'new' && JSON.stringify(latest) !== JSON.stringify(editorItem))
+      if (stale) return current
       guardedConflict = item.barcode
         ? findInventoryBarcodeConflict(current.items, item.barcode, item.id)
         : undefined
@@ -201,6 +238,11 @@ export function InventoryPage() {
           : line),
       }
     })
+    if (!saved) return false
+    if (stale) {
+      showToast('This item changed on another device. Reopen it before editing.', 'error')
+      return false
+    }
     if (guardedConflict) {
       setEditorItem(null)
       setEditorSeed(null)
@@ -216,12 +258,18 @@ export function InventoryPage() {
     return true
   }
 
-  const deleteItem = (id: string) => {
-    setState((current) => ({
+  const deleteItem = async (id: string) => {
+    if (!parentMode.active) {
+      parentMode.openUnlock()
+      return
+    }
+    if (!window.confirm('Remove this product and its linked shopping entries?')) return
+    const saved = await setState((current) => ({
       ...current,
       items: current.items.filter((item) => item.id !== id),
       shopping: current.shopping.filter((line) => line.sourceItemId !== id),
     }))
+    if (!saved) return
     setEditorItem(null)
     showToast('Inventory item removed.', 'info')
   }
@@ -232,58 +280,39 @@ export function InventoryPage() {
         <div>
           <p className="eyebrow">Household stock</p>
           <h1>Inventory<span className="heading-dot">.</span></h1>
-          <p>Quickly record what is left at home, then hand anything missing to the shopping list.</p>
         </div>
         <div className="inventory-page__actions">
-          {inventory.saving && <span className="status-label status-label--neutral">Saving…</span>}
-          <Button className="inventory-page__scan-button" icon={<Barcode size={19} />} onClick={openBarcodeScanner}>Scan barcode</Button>
+          <Link className="button button--secondary" to="/shopping"><ShoppingBasket size={18} /> List</Link>
+          <Button className="inventory-page__scan-button" icon={<Barcode size={19} />} onClick={openBarcodeScanner}>Scan</Button>
           <Button icon={<Plus size={18} />} onClick={() => openProtectedEditor('new')}>Add item</Button>
         </div>
       </header>
 
-      {restockable.length > 0 && (
-        <div className="inventory-restock-nudge" role="status">
-          <span className="inventory-restock-nudge__icon" aria-hidden="true"><ShoppingBasket size={18} /></span>
-          <p>
-            <strong>{restockable.length} {restockable.length === 1 ? 'item is' : 'items are'} at or below their warn level</strong>
-            <small>
-              New items are added to the list automatically as they drop. These were already low, so
-              they are left for you to decide.
-            </small>
-          </p>
-          <Button
-            variant="secondary"
-            icon={<Plus size={16} />}
-            onClick={() => {
-              const names = restockable.length
-              setState((current) => ({
-                ...current,
-                shopping: listRestockableItems(current).reduce(
-                  (shopping, item, index) => upsertShoppingItem(shopping, item, 1, `shopping-low-${Date.now()}-${index}`),
-                  current.shopping,
-                ),
-              }))
-              showToast(`${names} low ${names === 1 ? 'item' : 'items'} added to the shopping list.`, 'success')
-            }}
-          >
-            Add them all
-          </Button>
-        </div>
-      )}
+      {inventory.saveError && <p role="alert" className="pantry-alert">Could not confirm your changes. Check the latest stock before trying again.</p>}
 
       <section className="inventory-summary" aria-label="Inventory summary">
-        <SummaryButton active={filter === 'all'} icon={<PackageOpen size={20} />} value={state.items.length} label="Tracked items" onClick={() => setFilter('all')} />
-        <SummaryButton active={filter === 'low'} tone="warning" icon={<CircleAlert size={20} />} value={lowCount} label="Running low" onClick={() => setFilter(filter === 'low' ? 'all' : 'low')} />
-        <SummaryButton active={filter === 'out'} tone="danger" icon={<Minus size={20} />} value={outCount} label="Finished only" onClick={() => setFilter(filter === 'out' ? 'all' : 'out')} />
+        <SummaryButton active={filter === 'all'} icon={<PackageOpen size={20} />} value={state.items.length} label="All items" onClick={() => setFilter('all')} />
+        <SummaryButton active={filter === 'low'} tone="warning" icon={<CircleAlert size={20} />} value={lowCount} label="Low" onClick={() => setFilter(filter === 'low' ? 'all' : 'low')} />
+        <SummaryButton active={filter === 'out'} tone="danger" icon={<Minus size={20} />} value={outCount} label="Out" onClick={() => setFilter(filter === 'out' ? 'all' : 'out')} />
+        <SummaryButton active={filter === 'dates'} tone="green" icon={<CalendarClock size={20} />} value={dateCount} label="Check dates" onClick={() => setFilter(filter === 'dates' ? 'all' : 'dates')} />
       </section>
+
+      {restockable.length > 0 && (
+        <div className="pantry-restock">
+          <span>{restockable.length} low {restockable.length === 1 ? 'item isn’t' : 'items aren’t'} on the list</span>
+          <button type="button" onClick={() => setReviewing(true)}>Review</button>
+        </div>
+      )}
+      {reviewing && <RestockReview items={restockable} saving={inventory.saving} failed={Boolean(inventory.saveError)}
+        onClose={() => setReviewing(false)} onAdd={restock} />}
 
       <div className="inventory-toolbar">
         <label className="inventory-search">
           <Search size={18} />
           <span className="sr-only">Search inventory</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search everything at home" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, brand or barcode" />
         </label>
-        <span>{visibleItems.length} shown</span>
+        <span role="status">{inventory.saving ? 'Saving…' : visibleItems.length + ' shown'}</span>
       </div>
 
       <section className="inventory-workspace">
@@ -299,7 +328,7 @@ export function InventoryPage() {
         </nav>
 
         <main className="inventory-catalog">
-          <div className="inventory-catalog__hint">Tap <strong>−</strong> or <strong>+</strong> as things are used or replaced.</div>
+          {filter === 'dates' && <p className="inventory-catalog__hint">Expired or due in the next 7 days, earliest first.</p>}
           {state.items.length === 0 ? (
             <div className="inventory-empty">
               <PackageOpen size={34} />
@@ -321,6 +350,7 @@ export function InventoryPage() {
                   <InventoryCard
                     item={item}
                     index={index}
+                    today={today}
                     key={item.id}
                     highlighted={item.id === highlightedItemId}
                     onShoppingList={isInventoryItemOnShoppingList(state.shopping, item)}
@@ -355,15 +385,20 @@ export function InventoryPage() {
         onClose={() => setScannerOpen(false)}
         onLookup={lookupBarcode}
         onRefresh={inventory.refresh}
-        onSave={(item) => {
-          if (saveItem(item)) {
+        onSave={async (item) => {
+          if (await saveItem(item)) {
             setScannerOpen(false)
             revealInventoryItem(item)
           }
         }}
-        onIncrement={(item) => {
-          changeQuantity(item.id, 1)
-          showToast(`${item.name} is now at ${item.quantity + 1} ${item.unit}.`, 'success')
+        onIncrement={async (item) => {
+          if (!parentMode.active) {
+            parentMode.openUnlock()
+            return
+          }
+          const saved = await changeQuantity(item.id, 1)
+          const updated = saved?.items.find((candidate) => candidate.id === item.id)
+          if (updated) showToast(updated.name + ' · ' + updated.quantity + ' at home.', 'success')
         }}
         onEdit={(item) => {
           setScannerOpen(false)
@@ -391,15 +426,16 @@ function SummaryButton({ icon, value, label, tone = '', active = false, onClick 
   onClick: () => void
 }) {
   return (
-    <button className={`inventory-summary__item inventory-summary__item--${tone} ${active ? 'is-active' : ''}`} onClick={onClick}>
+    <button aria-pressed={active} className={`inventory-summary__item inventory-summary__item--${tone} ${active ? 'is-active' : ''}`} onClick={onClick}>
       <span>{icon}</span><strong>{value}</strong><small>{label}</small>
     </button>
   )
 }
 
-function InventoryCard({ item, index, highlighted, onShoppingList, onChange, onShop, onEdit }: {
+function InventoryCard({ item, index, today, highlighted, onShoppingList, onChange, onShop, onEdit }: {
   item: InventoryItem
   index: number
+  today: number
   highlighted: boolean
   onShoppingList: boolean
   onChange: (id: string, delta: number) => void
@@ -418,7 +454,8 @@ function InventoryCard({ item, index, highlighted, onShoppingList, onChange, onS
       transition={{ delay: Math.min(index, 8) * 0.025 }}
     >
       <div className="inventory-item__visual">
-        {item.photoUrl ? <img src={item.photoUrl} alt="" /> : <span>{item.emoji}</span>}
+        {item.photoUrl ? <img loading="lazy" src={item.photoUrl} alt="" /> :
+          item.emoji && !item.emoji.includes('?') ? <span>{item.emoji}</span> : <PackageOpen size={24} />}
       </div>
       <div className="inventory-item__main">
         <div className="inventory-item__title">
@@ -427,32 +464,34 @@ function InventoryCard({ item, index, highlighted, onShoppingList, onChange, onS
         </div>
         <div className="inventory-item__badges">
           <span className={`inventory-state inventory-state--${status}`}>
-            {status === 'stocked' ? 'In stock' : status === 'low' ? 'Low' : 'Finished'}
+            {status === 'stocked' ? 'In stock' : status === 'low' ? 'Low' : 'Out'}
           </span>
-          {item.lowAt > 0 && <span className="inventory-auto-buy">Auto Buy</span>}
+          {item.lowAt > 0 && <span className="inventory-auto-buy">List at {item.lowAt}</span>}
         </div>
         {(item.brand || item.packageSize) && (
           <small className="inventory-item__product-detail">{[item.brand, item.packageSize].filter(Boolean).join(' · ')}</small>
         )}
-        <small>{item.category}{item.pamaAisle !== undefined ? ` · PAMA Aisle ${item.pamaAisle}` : ''} · low at {item.lowAt}</small>
-        {item.barcode && <small className="inventory-item__barcode"><Barcode size={10} /> {item.barcode}</small>}
+        <small>{item.category}{item.pamaAisle !== undefined ? ' · PAMA ' + item.pamaAisle : ''}</small>
+        {item.expiresOn && item.quantity > 0 && (
+          <small className={dateToCheck(item, today) ? 'pantry-date is-due' : 'pantry-date'}>
+            <CalendarClock size={14} /> {stockDateLabel(item.expiresOn, today)}
+          </small>
+        )}
       </div>
       <div className="inventory-stepper" aria-label={`${item.name} quantity`}>
         <button onClick={() => onChange(item.id, -1)} aria-label={`Use one ${item.name}`} disabled={item.quantity === 0}><Minus size={17} /></button>
         <span><strong>{item.quantity}</strong><small>{item.unit}</small></span>
         <button onClick={() => onChange(item.id, 1)} aria-label={`Add one ${item.name}`}><Plus size={17} /></button>
       </div>
-      {(status === 'low' || status === 'out') && (
-        <button
+      <button
           className={`inventory-item__shop ${onShoppingList ? 'inventory-item__shop--added' : ''}`}
           onClick={() => onShop(item)}
           disabled={onShoppingList}
           title={onShoppingList ? `${item.name} is already on the shopping list` : `Add ${item.name} to the shopping list`}
         >
           {onShoppingList ? <Check size={14} /> : <ShoppingBasket size={14} />}
-          {onShoppingList ? 'Already on list' : 'Add to list'}
-        </button>
-      )}
+          {onShoppingList ? 'On list' : 'Add to list'}
+      </button>
     </motion.article>
   )
 }
@@ -462,7 +501,7 @@ function InventoryEditor({ item, seed, open, onClose, onSave, onDelete, categori
   seed?: Partial<InventoryItem> | null
   open: boolean
   onClose: () => void
-  onSave: (item: InventoryItem) => void
+  onSave: (item: InventoryItem) => Promise<boolean>
   onDelete: (id: string) => void
   categories: string[]
   stores: ShopTargetOption[]
@@ -566,7 +605,7 @@ function InventoryEditor({ item, seed, open, onClose, onSave, onDelete, categori
       }
 
       // Keep legacy aisle metadata aligned with the selected store placement.
-      onSave(stores.reduce(
+      await onSave(stores.reduce(
         (draft, store) => writePlacement(draft, store.storeId, placements[store.storeId] || undefined, store.aisles),
         base,
       ))
@@ -604,6 +643,7 @@ function InventoryEditor({ item, seed, open, onClose, onSave, onDelete, categori
           <label className="field"><span>Quantity</span><input type="number" min="0" value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} /></label>
           <label className="field"><span>Warn at</span><input type="number" min="0" value={lowAt} onChange={(event) => setLowAt(Number(event.target.value))} /></label>
         </div>
+        <small className="pantry-threshold">Drop to the warning level and this item goes on your list. Set it to 0 to add it yourself.</small>
         <label className="field"><span>Expiry <small>Optional</small></span><input type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} /></label>
         <div className="inventory-editor__row inventory-editor__row--wide">
           <label className="field"><span>Unit</span><input value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="packs, bottles…" /></label>

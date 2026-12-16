@@ -18,6 +18,8 @@ export interface SharedHouseholdStateOptions {
 export interface SharedHouseholdStateResult<T> {
   value: T
   setValue: (update: SharedStateUpdate<T>) => void
+  /** For flows that must not announce success until the server has acknowledged the update. */
+  saveValue: (update: SharedStateUpdate<T>) => Promise<T>
   loading: boolean
   saving: boolean
   error: Error | null
@@ -71,7 +73,7 @@ export function useSharedHouseholdState<T>(
     }
   }, [query.data])
 
-  const setValue = useCallback((update: SharedStateUpdate<T>) => {
+  const saveValue = useCallback((update: SharedStateUpdate<T>) => {
     const immediate = applySharedStateUpdate(latestValueRef.current, update)
     latestValueRef.current = immediate
     setOptimisticValue(immediate)
@@ -79,34 +81,35 @@ export function useSharedHouseholdState<T>(
     const sequence = ++latestSequenceRef.current
     incrementPending()
 
-    const save = async () => {
-      let current = confirmedRef.current
-      let outgoing = applySharedStateUpdate(current?.data ?? fallbackRef.current, update)
+    const commit = async (current: HouseholdDataEnvelope<T> | null) => {
+      const outgoing = applySharedStateUpdate(current?.data ?? fallbackRef.current, update)
       if (sequence === latestSequenceRef.current) {
         latestValueRef.current = outgoing
         setOptimisticValue(outgoing)
       }
 
+      // A stale selection or an already recorded receipt can be a no-op on rebase.
+      // Keep that version in the cache without creating a spurious new revision.
+      const saved = current && Object.is(outgoing, current.data)
+        ? current
+        : await transportRef.current.put(key, outgoing, current?.revision ?? null)
+      acceptSavedRecord(saved, sequence)
+      return saved.data
+    }
+
+    const save = async () => {
       try {
-        const saved = await transportRef.current.put(key, outgoing, current?.revision ?? null)
-        acceptSavedRecord(saved, sequence)
+        return await commit(confirmedRef.current)
       } catch (error) {
         if (!(error instanceof HouseholdDataConflictError)) throw error
-        current = await transportRef.current.get<T>(key)
-        confirmedRef.current = current
-        outgoing = applySharedStateUpdate(current?.data ?? fallbackRef.current, update)
-        if (sequence === latestSequenceRef.current) {
-          latestValueRef.current = outgoing
-          setOptimisticValue(outgoing)
-        }
-        const saved = await transportRef.current.put(key, outgoing, current?.revision ?? null)
-        acceptSavedRecord(saved, sequence)
+        confirmedRef.current = await transportRef.current.get<T>(key)
+        return commit(confirmedRef.current)
       }
     }
 
-    queueRef.current = queueRef.current
-      .catch(() => undefined)
-      .then(save)
+    const result = queueRef.current.then(save)
+    queueRef.current = result
+      .then(() => undefined)
       .catch((error: unknown) => {
         setOperationError(asError(error))
         if (sequence === latestSequenceRef.current) {
@@ -117,6 +120,7 @@ export function useSharedHouseholdState<T>(
         }
       })
       .finally(decrementPending)
+    return result
 
     function acceptSavedRecord(saved: HouseholdDataEnvelope<T>, savedSequence: number) {
       confirmedRef.current = saved
@@ -127,6 +131,11 @@ export function useSharedHouseholdState<T>(
       }
     }
   }, [key, queryClient])
+
+  const setValue = useCallback((update: SharedStateUpdate<T>) => {
+    // The queue already handles failed writes and rolls back the optimistic view.
+    void saveValue(update)
+  }, [saveValue])
 
   const refresh = useCallback(async () => {
     setOperationError(null)
@@ -139,6 +148,7 @@ export function useSharedHouseholdState<T>(
   return {
     value,
     setValue,
+    saveValue,
     loading: query.isLoading,
     saving: pendingCount > 0,
     error: queryError,

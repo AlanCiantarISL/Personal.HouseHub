@@ -162,7 +162,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .search-trigger span { flex: 1; }
 kbd { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 7px; background: var(--canvas-deep); border: 1px solid #beb8ac; font-size: 10px; font-weight: 700; }
 .topbar__actions { display: flex; align-items: center; gap: 10px; }
-.appliance-status { display: flex; align-items: center; gap: 7px; padding: 0 8px; color: var(--ink-soft); font-size: 11px; }
+.appliance-status { display: flex; align-items: center; gap: 7px; padding: 0 8px; color: var(--ink-soft); font-size: 14px; }
 .parent-button {
   min-height: 42px;
   display: flex;
@@ -496,7 +496,7 @@ kbd { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 
 .mobile-nav { display: none; }
 
 @media (max-width: 1180px) {
-  .appliance-status { padding-inline: 3px; font-size: 9px; }
+  .appliance-status { padding-inline: 3px; font-size: 14px; }
   .main-content { padding-inline: 26px; }
   .calendar-card { grid-column: span 7; }
   .weather-card { grid-column: span 5; }
@@ -513,7 +513,7 @@ kbd { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 
   .topbar { padding: 0 20px; }
   .main-content { padding: 26px 24px 44px; }
   .mobile-nav { position: fixed; z-index: 30; inset: auto 0 0; height: 68px; display: grid; grid-template-columns: repeat(var(--mobile-nav-count, 5), 1fr); padding-bottom: env(safe-area-inset-bottom); color: #d1d0c8; background: var(--ink); border-top: 2px solid var(--line); }
-  .mobile-nav a { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 8px; text-align: center; }
+  .mobile-nav a { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: clamp(10px, 1.4vw, 13px); text-align: center; }
   .mobile-nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-nav a.active { color: white; background: var(--accent); }
   .calendar-card { grid-column: span 8; }
@@ -525,7 +525,7 @@ kbd { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 
   .appliance-status { display: none; }
   .topbar { gap: 10px; padding: 0 13px; }
   .search-trigger { width: auto; flex: 1; }
-  .search-trigger kbd, .search-trigger span, .parent-button span, .parent-button small { display: none; }
+  .search-trigger kbd, .parent-button span, .parent-button small { display: none; }
   .parent-button { width: 42px; justify-content: center; padding: 0; }
   .main-content { padding: 22px 14px 35px; }
   .page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 22px; }
@@ -1647,7 +1647,7 @@ kbd { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 
 .page-menu__group a small { margin-top: 3px; font-size: 11px; line-height: 1.4; opacity: .75; }
 @media (max-width: 1080px) {
   .topbar__menu { display: inline-flex; flex: none; }
-  .mobile-nav .mobile-nav__menu { flex-direction: column; border: 0; font: inherit; font-size: 8px; }
+  .mobile-nav .mobile-nav__menu { flex-direction: column; border: 0; font: inherit; font-size: clamp(10px, 1.4vw, 13px); }
   .mobile-nav .mobile-nav__menu[aria-expanded='true'] { background: var(--accent); color: white; }
   .topbar .search-trigger { min-width: 0; }
   .page-menu .overlay-header { padding-top: max(20px, env(safe-area-inset-top)); }

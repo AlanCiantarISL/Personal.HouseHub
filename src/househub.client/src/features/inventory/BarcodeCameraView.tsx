@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { IScannerControls } from '@zxing/browser'
 import { CameraOff, LoaderCircle, ScanLine } from 'lucide-react'
 import { isSupportedBarcode } from './barcode-lookup'
+import '../../styles/inventory-page.css'
 
 export type BarcodeCameraState = 'starting' | 'ready' | 'error'
 

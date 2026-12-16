@@ -171,3 +171,27 @@ button.status-chip:hover, a.status-chip:hover { background: var(--canvas-deep); 
 @media (prefers-reduced-motion: reduce) {
   .status-chip__caret, button.status-chip, a.status-chip { transition: none; }
 }
+
+/* Keep all four home readings on one line without overlapping energy labels. */
+@media (max-width: 640px) {
+  .status-bar {
+    display: grid;
+    grid-template-columns: 1fr 2.45fr .9fr 1.15fr;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .status-chip { justify-content: center; gap: 3px; padding: 0 3px; border-width: 1px; }
+  .status-chip__copy strong, .status-energy__reading strong { font-size: 11px; }
+  .status-chip--energy > svg { display: none; }
+  .status-energy__reading { align-items: center; padding-inline: 2px; }
+  .status-energy__reading small { font-size: 9px; letter-spacing: 0; }
+  .status-chip--bins { flex-direction: column; }
+  .status-chip--bins .bin-bag { height: 15px; }
+  .status-chip--bins .status-chip__copy { max-width: 100%; }
+  .status-chip-anchor .status-chip { flex-direction: column; gap: 0; }
+  .status-popover { position: fixed; inset: auto 8px calc(68px + var(--status-bar-height)) auto; }
+}
+@media (max-width: 430px) {
+  .status-chip:first-child.status-chip--static { flex-direction: column; gap: 0; }
+  .status-chip:first-child .status-chip__copy { max-width: 100%; }
+}
