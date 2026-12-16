@@ -14,9 +14,11 @@ test('all pages stay reachable from the family menu at touch sizes', async ({ ho
   const overflows: string[] = []
   for (const [index, { label, href }] of destinations.entries()) {
     if (index) await menu.click()
+    await expect(panel).toBeVisible()
     await panel.getByRole('link', { name: label, exact: true }).click()
     await expect(panel).not.toBeVisible()
     await expect(page).toHaveURL(household.origin + href)
+    if (href !== '/') await expect(page).toHaveTitle(new RegExp('^' + label + ' \\| '))
     const pageBody = page.getByRole('main').locator(':scope > div:first-child')
     await expect(pageBody.locator('[aria-busy=true]')).toHaveCount(0)
     await expect(pageBody).not.toHaveText('')
@@ -110,4 +112,35 @@ test('chores: adding after unlock and ticking a shared assignment survive a refr
   await expect(page.getByText('Chore completed.')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Mark incomplete Water the basil' })).toBeVisible()
+})
+
+test('a reopened menu stays open as a slow page loads and closes on browser Back', async ({ household, page }) => {
+  await page.goto(household.origin)
+  const menu = page.getByRole('button', { name: 'All pages' })
+  const panel = page.getByRole('dialog', { name: 'All pages' })
+  let release!: () => void
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  let loading = false
+  await page.route(household.origin + '/assets/CalendarPage-*.js', async route => {
+    loading = true
+    await waiting
+    await route.continue()
+  })
+
+  try {
+    await menu.click()
+    await panel.getByRole('link', { name: 'Calendar' }).click()
+    await expect(page).toHaveURL(household.origin + '/calendar')
+    await expect.poll(() => loading).toBe(true)
+    await expect(panel).not.toBeVisible()
+    await menu.tap()
+    await expect(panel).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page).toHaveTitle(/^Calendar \| /)
+  await expect(panel).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(household.origin + '/')
+  await expect(panel).not.toBeVisible()
 })

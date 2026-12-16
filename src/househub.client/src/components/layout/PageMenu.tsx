@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LayoutGrid } from 'lucide-react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { apiRequest } from '../../api/client'
 import type { HouseholdSettings } from '../../api/types'
 import { navigationGroups, settingsNavigation } from '../../navigation'
@@ -9,10 +9,16 @@ import { Drawer } from '../overlays/Drawer'
 
 export function PageMenu({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
-  const { pathname } = useLocation()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => apiRequest<HouseholdSettings>('/api/settings'), staleTime: 60_000 })
 
-  useEffect(() => setOpen(false), [pathname])
+  // Links close this menu immediately. Do not close it again when a lazy page
+  // finishes loading: someone may already have opened the menu a second time.
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [open])
 
   return <>
     <button type="button" className={className ?? "hh-menu-trigger"} aria-label="All pages" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
