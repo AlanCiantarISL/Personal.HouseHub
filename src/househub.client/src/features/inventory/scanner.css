@@ -1,0 +1,87 @@
+/* Shared camera surface for the pantry, shopping trip and cabinet. */
+.inventory-scanner__camera {
+  position: relative; display: grid; overflow: hidden; min-height: 164px;
+  background: #193532; color: white; border-radius: 20px;
+}
+.inventory-scanner__camera video {
+  display: block; width: 100%; height: clamp(164px, 42dvh, 320px); object-fit: cover;
+}
+.inventory-scanner__shade { display: grid; position: absolute; inset: 0; place-items: center; pointer-events: none; }
+.inventory-scanner__frame {
+  display: grid; align-items: center; width: 81%; height: 45%; border: 2px solid white;
+  border-radius: 15px; box-shadow: 0 0 0 500px #0f292865;
+}
+.inventory-scanner__frame i { height: 2px; margin-inline: 5px; background: #8af0bf; }
+.inventory-scanner__camera-message {
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center;
+  text-align: center; padding: 14px; gap: 7px; background: #193532; color: white;
+}
+.inventory-scanner__camera-message strong { font-size: 18px; font-weight: 640; }
+.inventory-scanner__camera-message small { font-size: 14px; color: #d3ece1; line-height: 1.4; max-width: 39ch; }
+.inventory-scanner__camera--error video { height: 205px; }
+.inventory-scanner__camera-status {
+  position: absolute; bottom: 8%; left: 50%; transform: translateX(-50%); display: inline-flex; gap: 6px;
+  align-items: center; padding: 9px 12px; color: white; border-radius: 12px; background: #123737d1;
+  font-size: 14px; font-weight: 560; white-space: nowrap;
+}
+.dialog.inventory-scanner-dialog { width: min(525px, 100%); align-self: center; overflow-wrap: anywhere; }
+.inventory-scanner, .quick-add fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.inventory-scanner__tips { display: flex; gap: 10px; align-items: center; margin: 16px 0 0; }
+.inventory-scanner__tips > span { color: var(--hh-accent); }
+.inventory-scanner__tips strong, .inventory-scanner__tips small { display: block; }
+.inventory-scanner__tips small { font-size: 14px; color: var(--hh-muted); }
+.inventory-scanner p, .inventory-scanner h3 { margin: 0; }
+.inventory-scanner h3 { font-size: 22px; font-weight: 680; letter-spacing: -.025em; }
+.inventory-scanner p { line-height: 1.42; font-size: 15px; }
+.inventory-scanner .eyebrow { color: var(--hh-accent); font-weight: 660; }
+.inventory-scanner small { font-size: 14px; line-height: 1.4; }
+.inventory-scanner__actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: 100%; padding-top: 15px;
+}
+.inventory-scanner__actions .button { min-height: 48px; flex: 1 1 auto; padding-inline: 12px; font-size: 15px; }
+.inventory-scanner__actions--sticky { position: sticky; bottom: 0; background: white; padding-top: 8px; }
+.inventory-scanner :is(.inventory-scanner__waiting, .inventory-scanner__manual, .inventory-scanner__result, .inventory-scanner__existing, .scan-review, .scan-success) {
+  display: grid; justify-items: center; text-align: center; gap: 10px; padding-top: 6px;
+}
+.inventory-scanner__manual > .field, .scan-review > .field { width: 100%; text-align: left; margin-top: 8px; }
+.inventory-scanner .field, .inventory-scanner .field > :is(input, select) { min-width: 0; width: 100%; }
+.inventory-scanner__existing-card {
+  width: 100%; display: flex; gap: 15px; align-items: center; padding: 14px;
+  background: #eef7ef; text-align: left; border-radius: 16px;
+}
+.inventory-scanner__product-image, .inventory-product-review__image, .quick-add__thumb {
+  width: 88px; height: 88px; flex: none; display: grid; place-items: center; color: var(--hh-forest);
+  border-radius: 15px; background: #eef5f1; overflow: hidden;
+}
+.inventory-scanner :is(.inventory-scanner__product-image, .inventory-product-review__image, .quick-add__thumb) img {
+  display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: white;
+}
+.inventory-scanner__existing-card strong { display: block; font-size: 19px; margin: 5px 0; }
+.inventory-scanner__existing-card span { font-size: 14px; color: var(--hh-muted); }
+.inventory-scanner__result-mark, .scan-success__mark {
+  display: grid; place-items: center; background: var(--hh-sage); color: var(--hh-forest); border-radius: 20px;
+  width: 61px; height: 61px;
+}
+.inventory-scanner__result--error .inventory-scanner__result-mark { color: var(--hh-danger); background: #ffece3; }
+.scan-review .product-mark { width: 125px; }
+.scan-review .product-mark svg { width: 52px; height: 52px; }
+.quick-add > fieldset, .inventory-product-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; }
+.inventory-product-review__hero, .quick-add__photo { display: flex; gap: 13px; align-items: center; }
+.inventory-product-review__fields, .quick-add__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.inventory-product-review__wide { grid-column: 1 / -1; }
+.inventory-product-review__source, .inventory-product-review__warnings { display: flex; gap: 9px; font-size: 14px; color: var(--hh-muted); }
+.inventory-product-review__source a { text-decoration: underline; }
+.quick-add__photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-add__clear { min-height: 44px; background: transparent; padding: 6px; border: 0; color: var(--hh-danger); }
+@media (max-width: 599px) {
+  .dialog.inventory-scanner-dialog { align-self: flex-end; }
+  .inventory-scanner__actions .button { font-size: 14px; gap: 6px; padding-inline: 9px; }
+}
+@media (max-width: 374px) {
+  .inventory-product-review__fields, .quick-add__row { grid-template-columns: minmax(0, 1fr); }
+  .inventory-scanner__camera-status { white-space: normal; width: 95%; justify-content: center; text-align: center; }
+}
+@media (max-height: 480px) {
+  .inventory-scanner__actions--sticky { position: static; }
+  .inventory-scanner__camera--error video { height: 175px; }
+}

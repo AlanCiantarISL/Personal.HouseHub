@@ -10,6 +10,7 @@ import {
   isHiddenInStore,
   otherAisleId,
   readPlacement,
+  usesAisles,
   type ShopTarget,
 } from './shops'
 
@@ -45,18 +46,19 @@ export function buildStoreShoppingView(
 ): StoreShoppingView {
   const sourceById = new Map(state.items.map((item) => [item.id, item]))
   const linesByAisle = new Map<string, ShoppingLine[]>()
+  const dedicated: ShoppingLine[] = []
+  const shared: ShoppingLine[] = []
   const crossedOff: ShoppingLine[] = []
   let hiddenCount = 0
   let wantedCount = 0
 
   state.shopping.forEach((item) => {
     const source = item.sourceItemId ? sourceById.get(item.sourceItemId) : undefined
-    if (source && isHiddenInStore(source, target.storeId)) {
-      hiddenCount += 1
-      return
-    }
-    if (!source && isFreeTextLineFromAnotherGroup(item, target.groupId)) {
-      hiddenCount += 1
+    // Older receipts have no store; retain their original visibility.
+    if (item.checked && item.bought?.storeId) {
+      if (item.bought.storeId !== target.storeId) return
+    } else if (source ? isHiddenInStore(source, target.storeId) : isFreeTextLineFromAnotherGroup(item, target.groupId)) {
+      if (!item.checked) hiddenCount += 1
       return
     }
 
@@ -67,6 +69,15 @@ export function buildStoreShoppingView(
     }
 
     wantedCount += 1
+    if (!usesAisles(target)) {
+      // Keep pharmacy reminders and shop-specific requests ahead of general groceries.
+      if (item.createdAtGroupId === target.groupId || source?.onlyAtStoreIds?.includes(target.storeId)) {
+        dedicated.push(line)
+      } else {
+        shared.push(line)
+      }
+      return
+    }
     const aisleId = source ? readPlacement(source, target.storeId) : undefined
     // A placement pointing at a deleted aisle degrades to Other rather than vanishing.
     const key = aisleId && target.aisles.some((aisle) => aisle.id === aisleId) ? aisleId : otherAisleId
@@ -77,6 +88,8 @@ export function buildStoreShoppingView(
     .filter((aisle) => linesByAisle.has(aisle.id))
     .map((aisle) => ({ aisleId: aisle.id, header: formatAisleHeader(aisle), lines: linesByAisle.get(aisle.id)! }))
 
+  if (dedicated.length) wanted.push({ aisleId: 'dedicated', header: target.name, lines: dedicated })
+  if (shared.length) wanted.push({ aisleId: 'shared', header: 'Shared list', lines: shared })
   const other = linesByAisle.get(otherAisleId)
   if (other) wanted.push({ aisleId: otherAisleId, header: 'Other', lines: other })
 
@@ -125,9 +138,7 @@ export function buildStoreCatalogueView(
   const openLineByItemId = new Map(state.shopping
     .filter((line) => !line.checked && line.sourceItemId)
     .map((line) => [line.sourceItemId!, line.id]))
-  const openLineNames = new Set(state.shopping
-    .filter((line) => !line.checked)
-    .map((line) => normalize(line.name)))
+  const openLineNames = openUnlinkedNames(state.shopping)
 
   const entriesByAisle = new Map<string, CatalogueEntry[]>()
   let placedCount = 0
@@ -173,16 +184,26 @@ export function isLowStock(item: InventoryItem) {
   return item.lowAt > 0 && item.quantity <= item.lowAt
 }
 
+// Legacy, unscoped free text is the only safe fallback when there is no product id.
+// A different brand with the same name or an explicit pharmacy errand isn't a match.
+function isUnlinkedRequest(line: ShoppingItem) {
+  return !line.checked && !line.sourceItemId && !line.createdAtGroupId
+}
+
+function openUnlinkedNames(shopping: ShoppingItem[]) {
+  return new Set(shopping.filter(isUnlinkedRequest).map((line) => normalize(line.name)))
+}
+
 /** True when this inventory product already has an active shopping-list line. */
 export function isInventoryItemOnShoppingList(shopping: ShoppingItem[], item: InventoryItem) {
   return shopping.some((line) => !line.checked
-    && (line.sourceItemId === item.id || matchesName(line.name, item.name)))
+    && (line.sourceItemId === item.id || (isUnlinkedRequest(line) && matchesName(line.name, item.name))))
 }
 
 /** Low or out, and nothing open on the list for it yet. */
 export function listRestockableItems(state: InventoryPrototypeState) {
   const openIds = new Set(state.shopping.filter((line) => !line.checked).flatMap((line) => line.sourceItemId ? [line.sourceItemId] : []))
-  const openNames = new Set(state.shopping.filter((line) => !line.checked).map((line) => normalize(line.name)))
+  const openNames = openUnlinkedNames(state.shopping)
   return state.items.filter((item) => isLowStock(item)
     && !openIds.has(item.id)
     && !openNames.has(normalize(item.name)))
@@ -202,7 +223,7 @@ export function applyAutoRestock(
 ): InventoryPrototypeState {
   const before = new Map(previous.items.map((item) => [item.id, item]))
   const openIds = new Set(next.shopping.filter((line) => !line.checked).flatMap((line) => line.sourceItemId ? [line.sourceItemId] : []))
-  const openNames = new Set(next.shopping.filter((line) => !line.checked).map((line) => normalize(line.name)))
+  const openNames = openUnlinkedNames(next.shopping)
 
   const additions = next.items.filter((item) => {
     const previousItem = before.get(item.id)
@@ -224,6 +245,8 @@ export function applyAutoRestock(
 export interface PurchaseDetails {
   quantity: number
   expiresOn?: string
+  storeId?: string
+  fromList?: number
 }
 
 /**
@@ -239,7 +262,9 @@ export function applyPurchase(
 ): InventoryPrototypeState {
   const line = state.shopping.find((candidate) => candidate.id === lineId)
   if (!line || line.checked) return state
-  const quantity = Math.max(0, Math.trunc(details.quantity))
+  if (!Number.isSafeInteger(details.quantity) || details.quantity < 1) return state
+  const quantity = details.quantity
+  const previousExpiry = state.items.find((item) => item.id === line.sourceItemId)?.expiresOn ?? null
   const expiresOn = details.expiresOn?.trim() || undefined
 
   return {
@@ -257,8 +282,13 @@ export function applyPurchase(
       ? {
           ...candidate,
           checked: true,
-          quantity: Math.max(1, quantity || candidate.quantity),
-          bought: { quantity, boughtAt, ...(expiresOn ? { expiresOn } : {}) },
+          quantity,
+          bought: {
+            quantity, boughtAt,
+            ...(details.storeId ? { storeId: details.storeId } : {}),
+            ...(details.fromList !== undefined ? { fromList: details.fromList } : {}),
+            ...(expiresOn ? { expiresOn, previousExpiry } : {}),
+          },
         }
       : candidate),
   }
@@ -271,18 +301,34 @@ export function reversePurchase(
 ): InventoryPrototypeState {
   const line = state.shopping.find((candidate) => candidate.id === lineId)
   if (!line || !line.checked) return state
-  const applied = line.bought?.quantity ?? 0
+  const receipt = line.bought
+  const applied = receipt?.quantity ?? 0
+  const restore = receipt?.fromList ?? line.quantity
+  const open = line.sourceItemId && state.shopping.find((candidate) =>
+    !candidate.checked && candidate.sourceItemId === line.sourceItemId)
+  const shopping = state.shopping.flatMap((candidate) => {
+    if (candidate.id === lineId) {
+      return !restore || open ? [] : [{ ...omitBought(candidate), quantity: restore, checked: false }]
+    }
+    return open && candidate.id === open.id
+      ? [{ ...candidate, quantity: candidate.quantity + restore }]
+      : [candidate]
+  })
 
   return {
     ...state,
     items: line.sourceItemId && applied > 0
       ? state.items.map((item) => item.id === line.sourceItemId
-        ? { ...item, quantity: Math.max(0, item.quantity - applied) }
+        ? {
+            ...item,
+            quantity: Math.max(0, item.quantity - applied),
+            // Preserve a more recent correction and older receipts without a before value.
+            ...(receipt?.previousExpiry !== undefined && item.expiresOn === receipt.expiresOn
+              ? { expiresOn: receipt.previousExpiry ?? undefined } : {}),
+          }
         : item)
       : state.items,
-    shopping: state.shopping.map((candidate) => candidate.id === lineId
-      ? { ...omitBought(candidate), checked: false }
-      : candidate),
+    shopping,
   }
 }
 
@@ -322,8 +368,8 @@ export function removeShoppingLine(shopping: ShoppingItem[], id: string) {
   return shopping.filter((item) => item.id !== id)
 }
 
-export function clearCrossedOff(shopping: ShoppingItem[]) {
-  return shopping.filter((item) => !item.checked)
+export function clearCrossedOff(shopping: ShoppingItem[], visibleIds?: ReadonlySet<string>) {
+  return shopping.filter((item) => !item.checked || (visibleIds && !visibleIds.has(item.id)))
 }
 
 /**

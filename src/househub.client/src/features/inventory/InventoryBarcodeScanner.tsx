@@ -29,6 +29,8 @@ import {
 type ScannerStage = 'camera' | 'manual' | 'lookingUp' | 'result' | 'lookupError'
 
 interface InventoryBarcodeScannerProps {
+  blocked: boolean
+  unconfirmed: boolean
   open: boolean
   items: InventoryItem[]
   categories: string[]
@@ -43,6 +45,8 @@ interface InventoryBarcodeScannerProps {
 }
 
 export function InventoryBarcodeScanner({
+  blocked,
+  unconfirmed,
   open,
   items,
   categories,
@@ -175,12 +179,13 @@ export function InventoryBarcodeScanner({
     <Dialog
       open={open}
       onClose={close}
-      title="Scan inventory barcode"
-      description="Point the rear camera at the product barcode. House Hub will fill in whatever it can find."
+      title="Scan inventory"
+      description="Check what’s already at home or add a new product."
       className="inventory-scanner-dialog"
       keyboardAware
     >
-      <div className="inventory-scanner">
+      {unconfirmed && <p role="alert">Couldn’t confirm the save. Close this window and refresh before trying again.</p>}
+      <fieldset disabled={blocked} className="inventory-scanner">
         {stage === 'camera' && (
           <>
             <BarcodeCameraView
@@ -263,7 +268,7 @@ export function InventoryBarcodeScanner({
             onSave={() => {
               const item = createInventoryItemFromBarcodeReview(
                 review,
-                `inventory-${Date.now()}`,
+                crypto.randomUUID(),
               )
               onSave(item)
             }}
@@ -279,7 +284,7 @@ export function InventoryBarcodeScanner({
             onScanAnother={scanAnother}
           />
         )}
-      </div>
+      </fieldset>
     </Dialog>
   )
 }
@@ -307,7 +312,7 @@ function ManualBarcodeForm({
   return (
     <form className="inventory-scanner__manual" onSubmit={submit}>
       <span className="inventory-scanner__result-mark"><Keyboard size={28} /></span>
-      <p className="eyebrow">Manual fallback</p>
+      <p className="eyebrow">Barcode</p>
       <h3>Type the number below the barcode</h3>
       <p>This works exactly like a camera scan and keeps the barcode on the item.</p>
       <label className="field">
@@ -393,14 +398,14 @@ function ExistingProductResult({
       <span className="inventory-scanner__result-mark inventory-scanner__result-mark--success"><PackageCheck size={30} /></span>
       <p className="eyebrow">Already in Inventory</p>
       <h3>{item.name}</h3>
-      <p>House Hub found the existing record, so no duplicate will be created.</p>
+      <p>Change your stock or edit the details.</p>
       <div className="inventory-scanner__existing-card">
         <div className="inventory-scanner__product-image">
-          {item.photoUrl ? <img src={item.photoUrl} alt="" /> : <span>{item.emoji}</span>}
+          {item.photoUrl ? <img src={item.photoUrl} alt="" /> : <PackageCheck size={30}/>}
         </div>
         <div>
           <small>{[item.brand, item.packageSize].filter(Boolean).join(' · ') || item.category}</small>
-          <strong>{item.quantity} {item.unit}</strong>
+          <strong role="status">{item.quantity} {item.unit} at home</strong>
           <span><Barcode size={13} /> {barcode}</span>
         </div>
       </div>

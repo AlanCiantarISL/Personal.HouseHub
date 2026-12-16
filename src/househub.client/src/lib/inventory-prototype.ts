@@ -1,3 +1,4 @@
+import { dateToCheck, localCalendarDay } from './stock-dates'
 import { readLegacyPamaAisle, stripLegacyAislePrefix } from './inventory-naming'
 
 /** Where one inventory item lives in one store. `aisleId` references a `StoreAisle` in `shops`. */
@@ -50,6 +51,10 @@ export interface ShoppingItem {
     quantity: number
     boughtAt: string
     expiresOn?: string
+    previousExpiry?: string | null
+    storeId?: string
+    /** How much of the original request to put back on undo (zero for off-list). */
+    fromList?: number
   }
   pamaAisle?: number
 }
@@ -61,7 +66,7 @@ export interface InventoryPrototypeState {
   categories?: string[]
 }
 
-export type InventoryFilter = 'all' | 'low' | 'out'
+export type InventoryFilter = 'all' | 'low' | 'out' | 'dates'
 
 export const inventoryCategories = [
   'Fridge',
@@ -237,23 +242,27 @@ export function filterInventoryItems(
   category: string,
   query: string,
   filter: InventoryFilter,
+  today = localCalendarDay(),
 ) {
-  const search = query.trim().toLocaleLowerCase()
+  const tokens = query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   return items.filter((item) => {
     const matchesCategory = category === 'All' || item.category === category
-    const matchesSearch = !search || [
+    const fields = [
       item.name,
       item.brand,
       item.packageSize,
       item.barcode,
       item.category,
       item.pamaAisle !== undefined ? `pama aisle ${item.pamaAisle}` : '',
-    ].filter(Boolean).join(' ').toLocaleLowerCase().includes(search)
+    ].filter(Boolean).join(' ').toLocaleLowerCase()
+    const matchesSearch = tokens.every((token) => fields.includes(token))
     const matchesFilter = filter === 'all'
       || (filter === 'low' && item.quantity > 0 && item.quantity <= item.lowAt)
       || (filter === 'out' && item.quantity === 0)
+      || (filter === 'dates' && dateToCheck(item, today))
     return matchesCategory && matchesSearch && matchesFilter
-  }).sort((left, right) => left.name.localeCompare(right.name, undefined, {
+  }).sort((left, right) => (filter === 'dates' ? left.expiresOn!.localeCompare(right.expiresOn!) : 0)
+    || left.name.localeCompare(right.name, undefined, {
     sensitivity: 'base',
     numeric: true,
   }))
@@ -278,12 +287,15 @@ export function upsertShoppingItem(
   // Injectable so a batch added in the same millisecond cannot collide on Date.now().
   id = `shopping-${Date.now()}`,
 ) {
-  const existing = shopping.find((line) => line.sourceItemId === item.id || line.name.toLocaleLowerCase() === item.name.toLocaleLowerCase())
+  // Don't reopen a receipt or link another product's similarly named line.
+  const existing = shopping.find((line) => !line.checked && (line.sourceItemId === item.id
+    || (!line.sourceItemId && !line.createdAtGroupId && line.name.toLocaleLowerCase() === item.name.toLocaleLowerCase())))
   if (existing) {
     return shopping.map((line) => line.id === existing.id
       ? {
           ...line,
           name: item.name,
+          sourceItemId: item.id,
           quantity: Math.max(1, line.quantity + quantity),
           checked: false,
           pamaAisle: item.pamaAisle,

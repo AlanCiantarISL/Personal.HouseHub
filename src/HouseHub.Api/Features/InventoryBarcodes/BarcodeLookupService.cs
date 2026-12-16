@@ -25,6 +25,12 @@ public sealed class BarcodeLookupService(
             return existing;
         }
 
+        if (!barcodeLookupOptions.Value.AllowExternal)
+        {
+            return new BarcodeLookupResponse(cleanBarcode, BarcodeLookupStatuses.NotFound, null, null, [],
+                ["Online product lookup is disabled. Add the item manually."]);
+        }
+
         var cacheKey = $"inventory-barcode:{cleanBarcode}";
         if (memoryCache.TryGetValue<ExternalLookupOutcome>(cacheKey, out var cached)
             && cached is not null)

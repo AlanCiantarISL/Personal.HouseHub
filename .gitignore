@@ -17,3 +17,11 @@ src/HouseHub.Api/wwwroot/
 backups/
 runlogs/
 *.zip
+
+# Windows also matches data/ against the EF source directory.
+!src/HouseHub.Api/Data/
+src/HouseHub.Api/Data/**
+!src/HouseHub.Api/Data/**/
+!src/HouseHub.Api/Data/**/*.cs
+
+/tests/househub-results/

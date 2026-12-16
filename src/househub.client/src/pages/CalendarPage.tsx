@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import {
@@ -14,7 +14,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../api/client'
 import type {
   CalendarDaySnapshot,
@@ -56,9 +56,16 @@ export function CalendarPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedEvent, setSelectedEvent] = useState<CalendarEventSummary | null>(null)
   const [selectedMonthDate, setSelectedMonthDate] = useState<string | null>(null)
-  const [createOpen, setCreateOpen] = useState(false)
   const parentMode = useParentMode()
-  const { showToast } = useToast()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [createOpen, setCreateOpen] = useState(() => parentMode.active && location.state?.create === true)
+  useEffect(() => {
+    if (location.state?.create) void navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [location, navigate])
+  useEffect(() => {
+    if (!parentMode.active) setCreateOpen(false)
+  }, [parentMode.active])
   const view = getCalendarView(searchParams.get('view'), searchParams.get('day'))
   const anchorDate = searchParams.get('date') ?? getCalendarDateKey(new Date())
   const range = getCalendarViewRange(view, anchorDate)
@@ -138,22 +145,14 @@ export function CalendarPage() {
     setSearchParams(next, { replace: true })
   }
 
-  const beginCreate = () => {
-    if (!parentMode.active) {
-      showToast('Unlock Parent Mode to add a calendar event.', 'info')
-      parentMode.openUnlock()
-      return
-    }
-    setCreateOpen(true)
-  }
+  const beginCreate = () => parentMode.openProtected(() => setCreateOpen(true))
 
   return (
     <div className={`page calendar-page calendar-page--${view}`}>
       <header className="calendar-page__header">
         <div className="calendar-page__title">
-          <p className="eyebrow">Schedule</p>
           <div>
-            <h1>Family Calendar</h1>
+            <h1>Calendar</h1>
             <span>{formatCalendarRangeTitle(view, range, anchorDate)}</span>
           </div>
         </div>
@@ -213,8 +212,8 @@ export function CalendarPage() {
       ) : calendar.data.state !== 'Connected' ? (
         <CalendarPageState
           icon={<CalendarDays size={28} />}
-          title="Calendar is not available"
-          message={calendar.data.message ?? 'Connect Google Calendar in Settings to see the family schedule.'}
+          title={calendar.data.state === 'Unavailable' ? 'Calendar unavailable' : 'Connect your calendar'}
+          message={calendar.data.state === 'Unavailable' ? 'We couldn’t get your plans. Check the connection in Settings.' : 'Choose which Google calendars to share with everyone at home.'}
           action={<Link to="/settings"><Settings size={15} /> Open Settings</Link>}
         />
       ) : !matchingPerson ? (
@@ -255,7 +254,7 @@ export function CalendarPage() {
       />
       <EventDetailsDialog event={selectedEvent} onClose={() => setSelectedEvent(null)} />
       <CalendarEventDrawer
-        open={createOpen}
+        open={createOpen && parentMode.active}
         onClose={() => setCreateOpen(false)}
         calendars={writableCalendars}
         initialDate={range.start}
@@ -340,13 +339,13 @@ function CalendarEventDrawer({
       {calendars.length === 0 ? (
         <div className="calendar-create-empty">
           <CalendarDays size={29} />
-          <strong>No writable calendar is selected</strong>
-          <p>Enable a Google calendar where your account is an owner or writer. Existing read-only calendars remain visible.</p>
+          <strong>Choose where to add events</strong>
+          <p>In Settings, choose a Google calendar you can edit. You can still see the other calendars.</p>
           <Link to="/settings" onClick={onClose}>Open Calendar settings</Link>
         </div>
       ) : (
         <form className="stack calendar-create-form" onSubmit={submit}>
-          <label className="field"><span>Event title *</span><input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Jamie swimming" /></label>
+          <label className="field"><span>Event title *</span><input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Swimming class" /></label>
           <label className="field"><span>Family calendar</span><select value={writableId} onChange={(event) => setCalendarSourceId(event.target.value)}>{calendars.map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.familyMemberName} · {calendar.displayName}</option>)}</select></label>
           <div className="form-grid form-grid--2">
             <label className="field"><span>Date</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -359,7 +358,7 @@ function CalendarEventDrawer({
             </div>
           )}
           <label className="field"><span>Location</span><input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Optional" /></label>
-          <label className="field"><span>Event notes</span><textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Bring lists, instructions or preparation notes appear on House Hub." /></label>
+          <label className="field"><span>Event notes</span><textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Anything to bring or remember?" /></label>
           <div className="drawer-form-actions">
             <Button type="submit" busy={save.isPending} disabled={!title.trim() || !date || writableId === 0} icon={<CalendarPlus size={17} />}>Save to Google Calendar</Button>
           </div>

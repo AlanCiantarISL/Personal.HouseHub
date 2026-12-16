@@ -7,6 +7,7 @@ using HouseHub.Api.Features.Energy;
 using HouseHub.Api.Features.GoogleCalendar;
 using HouseHub.Api.Features.HomeAssistant;
 using HouseHub.Api.Features.HouseholdData;
+using HouseHub.Api.Features.HouseholdSync;
 using HouseHub.Api.Features.InventoryBarcodes;
 using HouseHub.Api.Features.Medicine;
 using HouseHub.Api.Features.ParentMode;
@@ -107,14 +108,16 @@ builder.Services.AddScoped<IAttentionFeedService, AttentionFeedService>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddScoped<IGlobalSearchService, GlobalSearchService>();
 builder.Services.AddScoped<ISearchProvider, ModuleSearchProvider>();
-builder.Services.AddScoped<ISearchProvider, MedicineSearchProvider>();
+// Medicine search stays inside the unlocked cabinet, never in the shared search cache.
 builder.Services.AddScoped<ISearchProvider, SharedHouseholdSearchProvider>();
 builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddScoped<IMedicineService, MedicineService>();
 builder.Services.AddScoped<IHouseholdDataService, HouseholdDataService>();
 builder.Services.AddSingleton(new MedicinePhotoStorageOptions(medicinePhotoPath));
-builder.Services.AddDbContext<HouseHubDbContext>(options =>
-    options.UseSqlite(connectionString));
+builder.Services.AddSingleton<HouseholdChangeFeed>();
+builder.Services.AddDbContext<HouseHubDbContext>((services, options) =>
+    options.UseSqlite(connectionString).AddInterceptors(
+        new HouseholdChangeInterceptor(services.GetRequiredService<HouseholdChangeFeed>())));
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddCors(options => options.AddPolicy("development", policy =>
@@ -137,8 +140,14 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
+    FileProvider = new PhysicalFileProvider(barcodeProductPhotoPath),
+    RequestPath = "/uploads/barcodes"
+});
+app.MapMedicineFiles();
+app.MapGet("/api/household-sync", (HouseholdChangeFeed feed, HttpResponse response) =>
+{
+    response.Headers.CacheControl = "no-store";
+    return feed.Snapshot();
 });
 app.MapHouseHubApi();
 app.MapEnergyEndpoints();

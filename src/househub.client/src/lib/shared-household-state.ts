@@ -45,7 +45,9 @@ export class HouseholdDataConflictError extends Error {
 export const householdDataTransport: HouseholdDataTransport = {
   async get<T>(key: HouseholdDataKey) {
     try {
-      return await apiRequest<HouseholdDataEnvelope<T>>(`/api/household-data/${encodeURIComponent(key)}`)
+      return await apiRequest<HouseholdDataEnvelope<T>>(`/api/household-data/${encodeURIComponent(key)}`, {
+        cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      })
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null
       throw error
@@ -55,7 +57,7 @@ export const householdDataTransport: HouseholdDataTransport = {
   async put<T>(key: HouseholdDataKey, data: T, expectedRevision: number | null) {
     try {
       return await apiRequest<HouseholdDataEnvelope<T>>(`/api/household-data/${encodeURIComponent(key)}`, {
-        method: 'PUT',
+        method: 'PUT', signal: AbortSignal.timeout(20_000),
         body: JSON.stringify({ data, expectedRevision }),
       })
     } catch (error) {

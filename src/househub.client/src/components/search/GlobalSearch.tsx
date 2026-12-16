@@ -20,7 +20,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
   const results = useQuery({
     queryKey: ['global-search', query],
     queryFn: () => apiRequest<SearchResult[]>(`/api/search?q=${encodeURIComponent(query)}`),
-    enabled: query.trim().length >= 2,
+    enabled: open && query.trim().length >= 2,
   })
   const combinedResults = results.data ?? []
 
@@ -71,7 +71,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
           <div className="search-prompt">
             <div className="search-prompt__mark"><Search size={26} /></div>
             <h3>One search, the whole household</h3>
-            <p>Find medicines, inventory, recipes, chores, notes, records, and every destination from one place.</p>
+            <p>Search the pantry, family lists, recipes and more. Open Medicine to check private records.</p>
           </div>
         ) : results.isError ? (
           <div className="search-prompt">
@@ -96,7 +96,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
         ) : !results.isFetching ? (
           <div className="search-prompt">
             <h3>No results yet</h3>
-            <p>Try a medicine, chore, recipe, household record, or module name.</p>
+            <p>Try a product, chore, recipe or page name.</p>
           </div>
         ) : null}
       </div>

@@ -41,7 +41,7 @@
   color: var(--ink-soft);
   background: var(--paper);
   border: 2px solid var(--line-soft);
-  font-size: 11px;
+  font-size: var(--hh-small);
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -109,7 +109,7 @@
 
 .energy-section-heading > span {
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: var(--hh-small);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -184,7 +184,7 @@
 
 .energy-node > span:not(.energy-node__icon) {
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: var(--hh-small);
   font-weight: 800;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -201,7 +201,7 @@
 .energy-node small {
   overflow: hidden;
   color: var(--ink-soft);
-  font-size: 11px;
+  font-size: var(--hh-small);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -272,7 +272,7 @@
   display: block;
   overflow: hidden;
   color: var(--ink-soft);
-  font-size: 10px;
+  font-size: var(--hh-small);
   font-weight: 750;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -315,7 +315,7 @@
 
 .energy-insight__copy span {
   color: var(--green);
-  font-size: 10px;
+  font-size: var(--hh-small);
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -331,7 +331,7 @@
 .energy-insight__copy p {
   margin: 4px 0 0;
   color: #466555;
-  font-size: 11px;
+  font-size: var(--hh-small);
 }
 
 .energy-insight__track {

@@ -62,7 +62,7 @@ export function QuickAddItemSheet({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!draft.name.trim() || saving) return
+    if (!draft.name.trim() || saving || uploading) return
     setSaving(true)
     try {
       await onSave()
@@ -73,10 +73,10 @@ export function QuickAddItemSheet({
 
   return (
     <form className="quick-add" onSubmit={submit}>
-      <p className="eyebrow"><PackagePlus size={13} /> New to the household</p>
-      <h3>Add it while you are here</h3>
+      <fieldset disabled={uploading || saving}>
+      <h3>New product</h3>
       <p className="quick-add__intro">
-        House Hub does not know this barcode yet. Add the essentials now and it will be crossed off in {storeName}.
+        Confirm the details to add this to Inventory and your {storeName} basket.
       </p>
 
       <div className="quick-add__photo">
@@ -112,7 +112,7 @@ export function QuickAddItemSheet({
               <X size={13} /> Remove
             </button>
           )}
-          <small className="form-hint">Optional, and saved straight onto the item.</small>
+
         </div>
       </div>
       {photoError && <small className="field-error" role="alert">{photoError}</small>}
@@ -164,10 +164,11 @@ export function QuickAddItemSheet({
 
       <div className="inventory-scanner__actions inventory-scanner__actions--sticky">
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" icon={<PackagePlus size={17} />} busy={saving} disabled={!draft.name.trim()}>
+        <Button type="submit" icon={<PackagePlus size={17} />} busy={saving} disabled={!draft.name.trim() || uploading}>
           Add and cross off
         </Button>
       </div>
+      </fieldset>
     </form>
   )
 }

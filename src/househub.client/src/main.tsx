@@ -1,4 +1,5 @@
-import '@fontsource-variable/archivo'
+import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/fraunces'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,6 +8,7 @@ import { App } from './App'
 import { ParentModeProvider } from './features/parent-mode/ParentModeContext'
 import { ToastProvider } from './components/feedback/ToastProvider'
 import './styles/index.css'
+import './styles/family.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

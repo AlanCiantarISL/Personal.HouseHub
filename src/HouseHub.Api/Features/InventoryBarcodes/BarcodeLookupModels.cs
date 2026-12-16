@@ -20,6 +20,7 @@ public sealed class BarcodeLookupOptions
     public const string SectionName = "BarcodeLookup";
 
     public string ApiKey { get; set; } = string.Empty;
+    public bool AllowExternal { get; set; } = true;
 }
 
 public sealed record BarcodeLookupResponse(

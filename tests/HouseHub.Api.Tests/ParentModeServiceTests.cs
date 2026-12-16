@@ -24,6 +24,8 @@ public sealed class ParentModeServiceTests
         var service = createService(new AdjustableTimeProvider(DateTimeOffset.UtcNow));
 
         Assert.Null(service.Unlock("9999"));
+        var unconfigured = new ParentModeService(Options.Create(new ParentModeOptions()), TimeProvider.System);
+        Assert.Null(unconfigured.Unlock(string.Empty));
     }
 
     [Fact]
@@ -34,6 +36,19 @@ public sealed class ParentModeServiceTests
         var session = service.Unlock("1357")!;
         clock.Advance(TimeSpan.FromMinutes(6));
 
+        Assert.Null(service.ValidateAndTouch(session.Token));
+    }
+
+    [Fact]
+    public void BackgroundReads_DoNotExtendTheUnlock()
+    {
+        var clock = new AdjustableTimeProvider(DateTimeOffset.UtcNow);
+        var service = createService(clock);
+        var session = service.Unlock("1357")!;
+        clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.True(service.IsActive(session.Token));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.False(service.IsActive(session.Token));
         Assert.Null(service.ValidateAndTouch(session.Token));
     }
 

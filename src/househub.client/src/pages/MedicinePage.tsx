@@ -1,803 +1,274 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { motion } from 'motion/react'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Barcode,
-  CalendarClock,
-  CalendarDays,
-  Camera,
-  CircleOff,
-  FileText,
-  HeartPulse,
-  ImagePlus,
-  LockKeyhole,
-  MapPin,
-  PackageCheck,
-  Paperclip,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  ShoppingBasket,
-  Trash2,
-  TriangleAlert,
-  UserRound,
+  ArrowRight, ArrowUpDown, Check, ChevronRight, LockKeyhole, MapPin, Plus, ScanBarcode,
+  Search, SlidersHorizontal, X,
 } from 'lucide-react'
-import { apiRequest } from '../api/client'
-import type {
-  MedicineCatalogSnapshot,
-  MedicineItem,
-  MedicineStatus,
-  MedicineUpsertRequest,
-} from '../api/types'
-import { useToast } from '../components/feedback/ToastProvider'
+import { ApiError, apiRequest } from '../api/client'
+import type { MedicineCatalogSnapshot, MedicineItem } from '../api/types'
 import { Dialog } from '../components/overlays/Dialog'
-import { Drawer } from '../components/overlays/Drawer'
 import { Button } from '../components/ui/Button'
 import { useParentMode } from '../features/parent-mode/ParentModeContext'
-import {
-  filterMedicines,
-  getMedicineExpiryLabel,
-  getMedicineStatusLabel,
-  toNullableText,
-  type MedicineFilter,
-} from '../lib/medicine'
+import { CabinetArt } from '../features/medicine/CabinetArt'
+import { PackPhoto } from '../features/medicine/CabinetMedia'
+import { CabinetScanner } from '../features/medicine/CabinetScanner'
+import { CabinetDetail, PackDate } from '../features/medicine/CabinetDetail'
+import { CabinetEditor } from '../features/medicine/CabinetEditor'
+import { filters, recipientChoices, shelfItems, sorts, type Order, type Shelf } from '../features/medicine/cabinet'
+import { cabinetApi, type CabinetApi } from '../features/medicine/cabinetApi'
+import { getMedicineStatusLabel, needsMedicineReview } from '../lib/medicine'
+import '../styles/cabinet.css'
 
-const statusFilters: { value: MedicineFilter; label: string }[] = [
-  { value: 'All', label: 'All' },
-  { value: 'InStock', label: 'In stock' },
-  { value: 'Low', label: 'Low' },
-  { value: 'Finished', label: 'Finished' },
-  { value: 'ExpiringSoon', label: 'Expiring soon' },
-  { value: 'Expired', label: 'Expired' },
-]
-
-const medicineRecipientChoices = ['Everyone', 'Chloe', 'Jamie', 'Yanica', 'Alan'] as const
-const medicineRecipientFilterChoices = ['Everyone', 'Kids', 'Chloe', 'Jamie', 'Yanica', 'Alan'] as const
-type MedicineSort = 'expiry-asc' | 'expiry-desc' | 'name-asc' | 'updated-desc'
+const cabinetKey = ['medicines'] as const
+const blank = { search: '', person: '', shelf: 'All' as Shelf }
+type Sheet = { type: 'scan' | 'filters' } | { type: 'edit'; item: MedicineItem | null; barcode?: string }
 
 export function MedicinePage() {
-  const [search, setSearch] = useState('')
-  const [recipient, setRecipient] = useState('')
-  const [filter, setFilter] = useState<MedicineFilter>('All')
-  const [sort, setSort] = useState<MedicineSort>('expiry-asc')
-  const [showHidden, setShowHidden] = useState(false)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const selectedId = searchParams.get('medicine')
-  const [editor, setEditor] = useState<{ item: MedicineItem | null; key: number } | null>(null)
-  const parentMode = useParentMode()
-  const { showToast } = useToast()
+  const parent = useParentMode()
+  if (!parent.active || !parent.token) {
+    return (
+      <div className="page cab cab-locked">
+        <section>
+          <CabinetArt />
+          <div>
+            <span className="cab-private"><LockKeyhole size={16} /> Parents only</span>
+            <h1>Medicine cabinet</h1>
+            <p>Check stock, dates and saved instructions. Your family’s records stay hidden until you unlock.</p>
+            <Button icon={<LockKeyhole size={18} />} onClick={parent.openUnlock}>Unlock cabinet</Button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+  // The entire private tree, including files and form drafts, unmounts on lock.
+  return <Cabinet token={parent.token} lock={parent.lock} />
+}
 
-  const medicines = useQuery({
-    queryKey: ['medicines'],
-    queryFn: () => apiRequest<MedicineCatalogSnapshot>('/api/medicines'),
+function Cabinet({ token, lock }: { token: string; lock: () => Promise<void> }) {
+  const api = useMemo(() => cabinetApi(token, lock), [token, lock])
+  const client = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const [selected, setSelected] = useState(() => params.get('medicine'))
+  const [view, setView] = useState<typeof blank>(() => params.get('filter') === 'review' ? { ...blank, shelf: 'Review' } : blank)
+  // Consume the home review link or an old bookmark only after Parent Mode unlocks.
+  useEffect(() => {
+    if (!params.has('medicine') && params.get('filter') !== 'review') return
+    const next = new URLSearchParams(params)
+    next.delete('medicine')
+    next.delete('filter')
+    setParams(next, { replace: true })
+  }, [params, setParams])
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [order, setOrder] = useState<Order>('priority')
+  const catalog = useQuery({
+    queryKey: cabinetKey,
+    queryFn: async ({ signal }) => {
+      try {
+        return await apiRequest<MedicineCatalogSnapshot>('/api/medicines', { parentModeToken: token, cache: 'no-store', signal })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) void lock()
+        throw error
+      }
+    },
+    staleTime: 0, gcTime: 0, retry: false, refetchOnWindowFocus: true, refetchInterval: 60_000,
   })
 
-  const visibleItems = useMemo(() => {
-    const items = filterMedicines(medicines.data?.items ?? [], search, recipient, filter)
-      .filter((item) => showHidden || !item.isHidden)
-    return [...items].sort((a, b) => {
-      if (sort === 'name-asc') return a.name.localeCompare(b.name)
-      if (sort === 'updated-desc') return b.updatedAtUtc.localeCompare(a.updatedAtUtc)
-      const aExpiry = a.effectiveExpiryDate ?? '9999-12-31'
-      const bExpiry = b.effectiveExpiryDate ?? '9999-12-31'
-      return sort === 'expiry-desc' ? bExpiry.localeCompare(aExpiry) : aExpiry.localeCompare(bExpiry)
-    })
-  }, [filter, medicines.data?.items, recipient, search, showHidden, sort])
-
-  const selectMedicine = (id: string | null) => {
-    const next = new URLSearchParams(searchParams)
-    if (id) next.set('medicine', id)
-    else next.delete('medicine')
-    setSearchParams(next, { replace: true })
+  const items = catalog.data?.items ?? []
+  const item = items.find(row => row.id === selected)
+  const people = recipientChoices(catalog.data?.recipients ?? [])
+  const shown = shelfItems(items, view.shelf, view.search, view.person, order)
+  const active = items.filter(row => !row.isHidden)
+  const filtered = view.shelf !== 'All' || Boolean(view.person)
+  const choose = (id: string | null) => {
+    setSelected(id)
+    setSheet(null)
   }
-
-  const openEditor = (item: MedicineItem | null) => {
-    if (!parentMode.active) {
-      showToast('Unlock Parent Mode to change the medicine cabinet.', 'info')
-      parentMode.openUnlock()
-      return
+  const changed = (updated?: MedicineItem) => {
+    // Replace a row only after confirmation, then refresh both devices' source of truth.
+    void client.cancelQueries({ queryKey: cabinetKey })
+    if (updated && client.getQueryData(cabinetKey)) {
+      client.setQueryData<MedicineCatalogSnapshot>(cabinetKey, previous => previous && ({
+        ...previous, items: [...previous.items.filter(row => row.id !== updated.id), updated],
+      }))
     }
-    selectMedicine(null)
-    setEditor({ item, key: Date.now() })
+    void client.invalidateQueries({ queryKey: cabinetKey })
+    void client.invalidateQueries({ queryKey: ['cabinet-overview'] })
+    void client.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
   return (
-    <div className="page medicine-page">
-      <header className="medicine-page__header">
-        <div>
-          <p className="eyebrow">Medicine cabinet</p>
-          <h1>Medicines<span className="heading-dot">.</span></h1>
-          <p>See what you have, recognise the exact bottle, and keep the doctor's instructions with it.</p>
-        </div>
-        <Button icon={<Plus size={19} />} onClick={() => openEditor(null)}>Add medicine</Button>
+    <div className="page cab">
+      <header className="cab-heading">
+        <h1>Medicine<span> cabinet</span></h1>
+        {catalog.data && <>
+          <Button variant="secondary" icon={<ScanBarcode size={21} />} aria-label="Scan medicine" onClick={() => setSheet({ type: 'scan' })}>Scan</Button>
+          <Button icon={<Plus size={20} />} aria-label="Add medicine" onClick={() => setSheet({ type: 'edit', item: null })}>
+            <span>Add<span className="cab-wide"> medicine</span></span>
+          </Button>
+        </>}
       </header>
 
-      {medicines.isLoading ? (
-        <MedicinePageSkeleton />
-      ) : medicines.isError || !medicines.data ? (
-        <MedicinePageState
-          icon={<RefreshCw size={27} />}
-          title="The medicine cabinet could not be loaded"
-          message="Your records are safe. House Hub could not reach the medicine service just now."
-          action={<Button variant="secondary" icon={<RefreshCw size={16} />} onClick={() => void medicines.refetch()}>Try again</Button>}
-        />
+      {catalog.isError || catalog.isPaused ? (
+        <div role="alert" className="cab-warning">
+          <span>{catalog.data ? 'Could not refresh. These records may be out of date.' : 'The cabinet is unavailable. Check your connection.'}</span>
+          <Button variant="secondary" onClick={() => void catalog.refetch()}>Retry</Button>
+        </div>
+      ) : !catalog.data && <p role="status">Opening your cabinet…</p>}
+
+      {catalog.data && (items.length === 0 ? (
+        <section className="cab-empty">
+          <CabinetArt />
+          <h2>Start with one pack</h2>
+          <p>Save its name, a photo and where you keep it. Add a date now or later.</p>
+          <Button icon={<Plus size={19} />} onClick={() => setSheet({ type: 'edit', item: null })}>Add first medicine</Button>
+        </section>
       ) : (
         <>
-          <MedicineSummaryStrip snapshot={medicines.data} active={filter} onSelect={setFilter} />
-
-          <section className="medicine-toolbar" aria-label="Filter medicines">
-            <label className="medicine-search">
-              <span className="sr-only">Search medicines</span>
-              <Search size={19} />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name, type, location or barcode"
-              />
+          <CabinetOverview items={active} shelf={view.shelf} onSelect={shelf => setView({ ...blank, shelf })} />
+          <div className="cab-tools">
+            <label className="cab-find">
+              <Search size={20} />
+              <input aria-label="Search medicines" type="search" autoComplete="off" placeholder="Pack or shelf"
+                value={view.search} onChange={event => setView({ ...view, search: event.target.value })} />
             </label>
-            <label className="medicine-filter-select">
-              <span>Show</span>
-              <select value={filter} onChange={(event) => setFilter(event.target.value as MedicineFilter)}>
-                {statusFilters.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
-              </select>
-            </label>
-            <button
-              type="button"
-              className={`medicine-history-toggle ${showHidden ? 'is-active' : ''}`}
-              onClick={() => setShowHidden((current) => !current)}
-              aria-pressed={showHidden}
-            >
-              {showHidden ? 'Hide history' : `Show history${medicines.data.hiddenCount ? ` (${medicines.data.hiddenCount})` : ''}`}
-            </button>
-            <label className="medicine-filter-select">
-              <span>Order</span>
-              <select value={sort} onChange={(event) => setSort(event.target.value as MedicineSort)}>
-                <option value="expiry-asc">Expiry (soonest first)</option>
-                <option value="expiry-desc">Expiry (latest first)</option>
-                <option value="name-asc">Name (A–Z)</option>
-                <option value="updated-desc">Recently updated</option>
-              </select>
-            </label>
-          </section>
+            <Button variant="secondary" icon={<SlidersHorizontal size={18} />} aria-pressed={filtered} onClick={() => setSheet({ type: 'filters' })}>Filters</Button>
+          </div>
+          <div className="cab-results">
+            <h2 role="status">{filters[view.shelf]}{view.person && ' · ' + view.person} <span>{shown.length}</span></h2>
+            {filtered || view.search ? (
+              <button type="button" className="cab-link" onClick={() => setView(blank)}><X size={15} />Clear</button>
+            ) : (
+              <label className="cab-order">
+                <ArrowUpDown size={16} />{sorts[order]}
+                <select aria-label="Sort medicines" value={order} onChange={event => setOrder(event.target.value as Order)}>
+                  {Object.entries(sorts).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
 
-          {medicines.data.items.length > 0 && (
-            <div className="medicine-recipient-filter" aria-label="Filter by recipient">
-              <button type="button" className={!recipient ? 'is-active' : ''} onClick={() => setRecipient('')}>All</button>
-              {medicineRecipientFilterChoices.map((name) => (
-                <button type="button" className={recipient === name ? 'is-active' : ''} onClick={() => setRecipient(name)} key={name}>
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {medicines.data.items.length === 0 ? (
-            <MedicinePageState
-              icon={<HeartPulse size={29} />}
-              title="Your medicine cabinet is empty"
-              message="Add the first bottle or packet. A clear photo makes it much easier to recognise later."
-              action={<Button icon={<Plus size={17} />} onClick={() => openEditor(null)}>Add first medicine</Button>}
-            />
-          ) : visibleItems.length === 0 ? (
-            <MedicinePageState
-              icon={<Search size={28} />}
-              title={medicines.data.hiddenCount > 0 && !showHidden ? 'Only hidden records remain' : 'No medicines match'}
-              message={medicines.data.hiddenCount > 0 && !showHidden ? 'Show history to review medicines you have used up or discarded.' : 'Try a different search, recipient or availability filter.'}
-              action={<Button variant="secondary" onClick={() => { setSearch(''); setRecipient(''); setFilter('All') }}>Clear filters</Button>}
-            />
-          ) : (
-            <section className="medicine-grid" aria-label={`${visibleItems.length} medicines`}>
-              {visibleItems.map((item, index) => (
-                <MedicineCard
-                  item={item}
-                  key={item.id}
-                  index={index}
-                  onOpen={() => selectMedicine(item.id)}
-                  onEdit={() => openEditor(item)}
-                />
-              ))}
+          {shown.length === 0 ? (
+            <section className="cab-empty cab-empty--small">
+              <h2>{view.shelf === 'All' && active.length === 0 ? 'All your records are in history'
+                : view.shelf === 'Review' && !view.search && !view.person ? 'No stock or date alerts'
+                : 'No matching medicines'}</h2>
+              <Button variant="secondary" onClick={() => setView(active.length ? blank : { ...blank, shelf: 'History' })}>
+                {active.length ? 'Show all medicines' : 'Show history'}
+              </Button>
             </section>
+          ) : (
+            <ul className="cab-list" aria-label="Medicine records">
+              {shown.map(row => <PackRow key={row.id} item={row} api={api} onClick={() => choose(row.id)} />)}
+            </ul>
           )}
         </>
-      )}
-
-      <MedicineDetailsDialog
-        id={selectedId}
-        fallback={medicines.data?.items.find((item) => item.id === selectedId) ?? null}
-        onClose={() => selectMedicine(null)}
-        onEdit={(item) => openEditor(item)}
-      />
-      {editor && (
-        <MedicineEditor
-          key={editor.key}
-          item={editor.item}
-          onClose={() => setEditor(null)}
-        />
+      ))}
+      {sheet?.type === 'filters' && <CabinetFilters items={items} people={people} view={view} order={order} close={() => setSheet(null)}
+        apply={(next, sort) => { setView(next); setOrder(sort); setSheet(null) }} />}
+      {sheet?.type === 'scan' && <CabinetScanner api={api} items={items} onOpen={choose} onClose={() => setSheet(null)}
+        onCreate={barcode => setSheet({ type: 'edit', item: null, barcode })} />}
+      {sheet?.type === 'edit' && <CabinetEditor api={api} people={people} original={sheet.item} barcode={sheet.barcode}
+        onChanged={changed} onClose={() => setSheet(null)} onDeleted={() => choose(null)} onSaved={id => {
+          if (!sheet.item) setView(blank)
+          choose(id)
+        }} />}
+      {!sheet && item && <CabinetDetail key={item.id} api={api} item={item} onChanged={changed}
+        onEdit={() => setSheet({ type: 'edit', item })} onClose={() => choose(null)} />}
+      {!sheet && selected && !item && catalog.data && (
+        <Dialog open title="Record no longer available" className="cab-panel" onClose={() => choose(null)}>
+          <p>It may have been removed from another device.</p>
+          <Button onClick={() => choose(null)}>Back to cabinet</Button>
+        </Dialog>
       )}
     </div>
   )
 }
 
-function MedicineSummaryStrip({
-  snapshot,
-  active,
-  onSelect,
-}: {
-  snapshot: MedicineCatalogSnapshot
-  active: MedicineFilter
-  onSelect: (filter: MedicineFilter) => void
-}) {
-  const summary = [
-    { filter: 'InStock' as const, label: 'In stock', value: snapshot.inStockCount, icon: PackageCheck },
-    { filter: 'Low' as const, label: 'Running low', value: snapshot.lowCount, icon: TriangleAlert },
-    { filter: 'Finished' as const, label: 'Finished', value: snapshot.finishedCount, icon: CircleOff },
-    { filter: 'ExpiringSoon' as const, label: 'Expiring soon', value: snapshot.expiringSoonCount, icon: CalendarClock },
-    { filter: 'Expired' as const, label: 'Expired', value: snapshot.expiredCount, icon: ShieldAlert },
-  ]
-
+function CabinetOverview({ items, shelf, onSelect }: { items: MedicineItem[]; shelf: Shelf; onSelect: (value: Shelf) => void }) {
+  const count = items.filter(needsMedicineReview).length
+  const past = items.filter(item => item.status !== 'Finished' && item.expiryState === 'Expired').length
+  const soon = items.filter(item => item.status !== 'Finished' && item.expiryState === 'Soon').length
+  const low = items.filter(item => item.status === 'Low').length
+  const finished = items.filter(item => item.status === 'Finished').length
+  const missing = items.filter(item => item.status !== 'Finished' && !item.effectiveExpiryDate).length
+  const target = count ? 'Review' : missing ? 'NoDate' : 'All'
+  const selected = target !== 'All' && target === shelf
+  const summary = [past && past + ' past date', soon && soon + ' due soon', low && low + ' low', finished && finished + ' finished'].filter(Boolean).join(' · ')
+  const heading = count ? count + (count === 1 ? ' pack to review' : ' packs to review')
+    : missing ? missing + (missing === 1 ? ' date missing' : ' dates missing') : items.length ? 'Nothing due soon' : 'No active packs'
   return (
-    <section className="medicine-summary" aria-label="Medicine cabinet summary">
-      {summary.map(({ filter, label, value, icon: Icon }) => (
-        <button
-          type="button"
-          className={`medicine-summary__item medicine-summary__item--${filter.toLocaleLowerCase()} ${active === filter ? 'is-active' : ''}`}
-          onClick={() => onSelect(active === filter ? 'All' : filter)}
-          aria-pressed={active === filter}
-          key={filter}
-        >
-          <Icon size={19} />
-          <span><strong>{value}</strong><small>{label}</small></span>
-        </button>
-      ))}
+    <section className="cab-overview">
+      <div>
+        <h2>{heading}</h2>
+        <p>{summary || (missing ? 'Add dates to see what’s coming up.' : items.length ? 'No low stock or dates in the next 30 days.' : 'Restore a record from history or add a new one.')}</p>
+        {target !== 'All' && <button type="button" className="cab-link" aria-pressed={selected}
+          onClick={() => onSelect(selected ? 'All' : target)}>
+          {selected ? 'Show all' : count ? (count === 1 ? 'Review pack' : 'Review packs') : 'See missing dates'}<ArrowRight size={17} />
+        </button>}
+      </div>
+      <CabinetArt />
     </section>
   )
 }
 
-function MedicineCard({
-  item,
-  index,
-  onOpen,
-  onEdit,
-}: {
-  item: MedicineItem
-  index: number
-  onOpen: () => void
-  onEdit: () => void
-}) {
-  const expiryLabel = getMedicineExpiryLabel(item.expiryState, item.daysUntilExpiry)
-
+function PackRow({ item, api, onClick }: { item: MedicineItem; api: CabinetApi; onClick: () => void }) {
   return (
-    <motion.article
-      className={`medicine-card medicine-card--${item.status.toLocaleLowerCase()} medicine-card--expiry-${item.expiryState.toLocaleLowerCase()}`}
-      initial={{ opacity: 0, y: 7 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 7) * 0.035 }}
-    >
-      <button type="button" className="medicine-card__main" onClick={onOpen}>
-        <MedicinePhoto item={item} />
-        <span className="medicine-card__content">
-          <span className="medicine-card__topline">
-            <span className={`medicine-status medicine-status--${item.status.toLocaleLowerCase()}`}>{getMedicineStatusLabel(item.status)}</span>
-            {expiryLabel && <span className={`medicine-expiry medicine-expiry--${item.expiryState.toLocaleLowerCase()}`}>{expiryLabel}</span>}
-          </span>
-          <strong className="medicine-card__name">{item.name}</strong>
-          {item.strengthOrForm && <span className="medicine-card__form">{item.strengthOrForm}</span>}
-          <span className="medicine-card__facts">
-            <span><UserRound size={14} /> {getMedicineRecipientLabel(item)}</span>
-            {item.storageLocation && <span><MapPin size={14} /> {item.storageLocation}</span>}
-          </span>
+    <li>
+      <button className="cab-pack" type="button" onClick={onClick}>
+        <PackPhoto source={item.photoUrl} api={api} />
+        <span className="cab-identity">
+          <strong>{item.name}</strong>
+          {item.strengthOrForm && <span>{item.strengthOrForm}</span>}
+          {item.storageLocation && <span className="cab-location"><MapPin size={14} />{item.storageLocation}</span>}
         </span>
+        <span className="cab-note">
+          <span className={'cab-stock cab-stock--' + item.status}>{getMedicineStatusLabel(item.status)}</span>
+          <PackDate item={item} />
+        </span>
+        <ChevronRight className="cab-chevron" aria-hidden="true" size={18} />
       </button>
-      <button type="button" className="medicine-card__edit" onClick={onEdit} aria-label={`Edit ${item.name}`}>
-        <Pencil size={16} />
-      </button>
-    </motion.article>
+    </li>
   )
 }
 
-function MedicinePhoto({ item, large = false }: { item: MedicineItem; large?: boolean }) {
-  return (
-    <span className={`medicine-photo ${large ? 'medicine-photo--large' : ''}`}>
-      {item.photoUrl
-        ? <img src={item.photoUrl} alt={`${item.name} packaging`} />
-        : <span><HeartPulse size={large ? 38 : 28} /><small>No photo</small></span>}
-    </span>
-  )
-}
-
-function MedicineDetailsDialog({
-  id,
-  fallback,
-  onClose,
-  onEdit,
-}: {
-  id: string | null
-  fallback: MedicineItem | null
-  onClose: () => void
-  onEdit: (item: MedicineItem) => void
+function CabinetFilters({ items, people, view, order, close, apply }: {
+  items: MedicineItem[]; people: string[]; view: typeof blank; order: Order; close: () => void; apply: (next: typeof blank, order: Order) => void
 }) {
-  const parentMode = useParentMode()
-  const { showToast } = useToast()
-  const queryClient = useQueryClient()
-  const detail = useQuery({
-    queryKey: ['medicines', id],
-    queryFn: () => apiRequest<MedicineItem>(`/api/medicines/${id}`),
-    enabled: Boolean(id),
-  })
-  const item = detail.data ?? fallback
-  if (!id || !item) return null
-
-  const hide = async () => {
-    if (!parentMode.active) {
-      parentMode.openUnlock()
-      showToast('Unlock Parent Mode to change the medicine cabinet.', 'info')
-      return
-    }
-    try {
-      await apiRequest<MedicineItem>(`/api/medicines/${item.id}/hidden`, {
-        method: 'PATCH',
-        parentModeToken: parentMode.token,
-        body: JSON.stringify({ hidden: !item.isHidden }),
-      })
-      await queryClient.invalidateQueries({ queryKey: ['medicines'] })
-      await queryClient.invalidateQueries({ queryKey: ['medicines', item.id] })
-      showToast(item.isHidden ? 'Medicine restored to the cabinet.' : 'Medicine hidden from the cabinet. Its history is still available.', 'success')
-    } catch {
-      showToast('The medicine history could not be updated.', 'error')
-    }
-  }
-
-  const addToPharmacyList = () => {
-    showToast('Pharmacy shopping list integration is pending.', 'info', <ShoppingBasket size={18} />)
-  }
-
-  const expiryLabel = getMedicineExpiryLabel(item.expiryState, item.daysUntilExpiry)
+  const [next, setNext] = useState(view)
+  const [sort, setSort] = useState(order)
+  const total = shelfItems(items, next.shelf, next.search, next.person, sort).length
   return (
-    <Dialog open onClose={onClose} title={item.name} description={item.strengthOrForm ?? undefined} className="medicine-detail-dialog">
-      <div className="medicine-detail">
-        <MedicinePhoto item={item} large />
-        <div className="medicine-detail__summary">
-          <div className="medicine-detail__badges">
-            <span className={`medicine-status medicine-status--${item.status.toLocaleLowerCase()}`}>{getMedicineStatusLabel(item.status)}</span>
-            {expiryLabel && <span className={`medicine-expiry medicine-expiry--${item.expiryState.toLocaleLowerCase()}`}>{expiryLabel}</span>}
-          </div>
-          <dl className="medicine-detail__facts">
-            <MedicineFact label="For" value={getMedicineRecipientLabel(item)} />
-            <MedicineFact label="Reason" value={item.reason ?? extractLegacyReason(item.prescribedFor ?? '')} />
-            <MedicineFact label="Stored" value={item.storageLocation} />
-            <MedicineFact label="Category" value={item.category} />
-            <MedicineFact label="Effective expiry" value={formatDate(item.effectiveExpiryDate)} />
-          </dl>
+    <Dialog open title="Filter cabinet" className="cab-panel" onClose={close}>
+      <div className="cab-stack">
+        <div className="cab-options" role="group" aria-label="Show medicines">
+          {Object.entries(filters).map(([value, label]) => {
+            const amount = shelfItems(items, value as Shelf, next.search, next.person, sort).length
+            return (
+              <button type="button" key={value} aria-pressed={next.shelf === value}
+                onClick={() => setNext({ ...next, shelf: value as Shelf })}>
+                {label}<span>{amount}</span>
+              </button>
+            )
+          })}
         </div>
-        {(item.dosage || item.doctorInstructions) && (
-          <section className="medicine-instructions">
-            <div><HeartPulse size={19} /><strong>Recorded instructions</strong></div>
-            {item.dosage && <p><small>Dosage</small>{item.dosage}</p>}
-            {item.doctorInstructions && <p><small>Doctor's instructions</small>{item.doctorInstructions}</p>}
-          </section>
-        )}
-        <section className="medicine-detail__dates">
-          <MedicineDate label="Prescribed" value={item.prescriptionDate} />
-          <MedicineDate label="Opened" value={item.openedDate} />
-          <MedicineDate label="Discard after" value={item.discardAfterDate} />
-          <MedicineDate label="Pack expiry" value={item.manufacturerExpiryDate} />
-        </section>
-        {item.barcode && <p className="medicine-detail__barcode"><Barcode size={17} /><span><small>Barcode</small>{item.barcode}</span></p>}
-        {item.prescriptionDocumentUrl && (
-          <a className="medicine-detail__document" href={item.prescriptionDocumentUrl} target="_blank" rel="noreferrer">
-            <FileText size={18} /><span><small>Prescription paper</small><strong>Open attachment</strong></span>
-          </a>
-        )}
-        <div className="medicine-detail__footer">
-          <p>House Hub records what is in your cabinet and the instructions you were given. It does not recommend treatment.</p>
-          <div className="medicine-detail__actions">
-            <Button variant="ghost" icon={<CircleOff size={16} />} onClick={() => void hide()}>{item.isHidden ? 'Restore' : 'Hide'}</Button>
-            <Button variant="secondary" icon={<Pencil size={16} />} onClick={() => onEdit(item)}>Edit record</Button>
-            <Button variant="ghost" icon={<ShoppingBasket size={16} />} onClick={addToPharmacyList}>Add to pharmacy list</Button>
-          </div>
+        <label className="cab-field">For
+          <select value={next.person} onChange={event => setNext({ ...next, person: event.target.value })}>
+            <option value="">All people</option>
+            {shelfItems(items, next.shelf, '', 'Kids', sort).length > 0 && <option>Kids</option>}
+            {people.map(name => <option key={name} value={name}>{name === 'Everyone' ? 'General or unspecified' : name}</option>)}
+          </select>
+        </label>
+        <label className="cab-field">Sort by
+          <select value={sort} onChange={event => setSort(event.target.value as Order)}>
+            {Object.entries(sorts).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+        <div className="cab-actions">
+          <Button variant="ghost" onClick={() => apply(blank, 'priority')}>Reset</Button>
+          <Button icon={<Check size={18} />} onClick={() => apply(next, sort)}>Show {total} {total === 1 ? 'record' : 'records'}</Button>
         </div>
       </div>
     </Dialog>
   )
-}
-
-function MedicineFact({ label, value }: { label: string; value: string | null }) {
-  if (!value) return null
-  return <div><dt>{label}</dt><dd>{value}</dd></div>
-}
-
-function MedicineDate({ label, value }: { label: string; value: string | null }) {
-  return (
-    <div className={!value ? 'is-empty' : ''}>
-      <CalendarDays size={17} />
-      <span><small>{label}</small><strong>{formatDate(value) ?? 'Not recorded'}</strong></span>
-    </div>
-  )
-}
-
-interface MedicineFormState {
-  name: string
-  status: MedicineStatus
-  strengthOrForm: string
-  category: string
-  manufacturerExpiryDate: string
-  openedDate: string
-  discardAfterDate: string
-  prescribedFor: string
-  reason: string
-  prescriptionDate: string
-  dosage: string
-  doctorInstructions: string
-  storageLocation: string
-  barcode: string
-}
-
-function MedicineEditor({ item, onClose }: { item: MedicineItem | null; onClose: () => void }) {
-  const [form, setForm] = useState<MedicineFormState>(() => createMedicineForm(item))
-  const [photoFile, setPhotoFile] = useState<File | null>(null)
-  const [photoPreview, setPhotoPreview] = useState<string | null>(item?.photoUrl ?? null)
-  const [removePhoto, setRemovePhoto] = useState(false)
-  const [prescriptionFile, setPrescriptionFile] = useState<File | null>(null)
-  const [removePrescription, setRemovePrescription] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const parentMode = useParentMode()
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
-  useEffect(() => {
-    return () => {
-      if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview)
-    }
-  }, [photoPreview])
-
-  const save = useMutation({
-    mutationFn: async () => {
-      if (!parentMode.token) throw new Error('Parent Mode is required.')
-      const request = toUpsertRequest(form)
-      const saved = await apiRequest<MedicineItem>(item ? `/api/medicines/${item.id}` : '/api/medicines', {
-        method: item ? 'PUT' : 'POST',
-        parentModeToken: parentMode.token,
-        body: JSON.stringify(request),
-      })
-
-      try {
-        if (photoFile) {
-          await apiRequest<void>(`/api/medicines/${saved.id}/photo`, {
-            method: 'PUT',
-            parentModeToken: parentMode.token,
-            body: photoFile,
-            headers: { 'Content-Type': photoFile.type },
-          })
-        } else if (removePhoto && item?.photoUrl) {
-          await apiRequest<void>(`/api/medicines/${saved.id}/photo`, {
-            method: 'DELETE',
-            parentModeToken: parentMode.token,
-          })
-        }
-        if (prescriptionFile) {
-          await apiRequest<void>(`/api/medicines/${saved.id}/prescription`, {
-            method: 'PUT',
-            parentModeToken: parentMode.token,
-            body: prescriptionFile,
-            headers: { 'Content-Type': prescriptionFile.type },
-          })
-        } else if (removePrescription && item?.prescriptionDocumentUrl) {
-          await apiRequest<void>(`/api/medicines/${saved.id}/prescription`, {
-            method: 'DELETE',
-            parentModeToken: parentMode.token,
-          })
-        }
-      } catch (photoError) {
-        if (!item) {
-          await apiRequest<void>(`/api/medicines/${saved.id}`, {
-            method: 'DELETE',
-            parentModeToken: parentMode.token,
-          }).catch(() => undefined)
-        }
-        throw photoError
-      }
-      return saved
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['medicines'] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      showToast(item ? 'Medicine record updated.' : 'Medicine added to the cabinet.', 'success')
-      onClose()
-    },
-    onError: (mutationError) => {
-      setError(mutationError instanceof Error ? mutationError.message : 'The medicine could not be saved.')
-    },
-  })
-
-  const remove = useMutation({
-    mutationFn: () => apiRequest<void>(`/api/medicines/${item?.id}`, {
-      method: 'DELETE',
-      parentModeToken: parentMode.token,
-    }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['medicines'] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      showToast('Medicine record deleted.', 'success')
-      setDeleteOpen(false)
-      onClose()
-    },
-    onError: () => showToast('The medicine record could not be deleted.', 'error'),
-  })
-
-  const update = <K extends keyof MedicineFormState>(key: K, value: MedicineFormState[K]) => {
-    setForm((current) => ({ ...current, [key]: value }))
-  }
-
-  const choosePhoto = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      showToast('Use a JPEG, PNG or WebP image. iPad camera photos are normally supplied as JPEG.', 'error')
-      event.target.value = ''
-      return
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      showToast('Choose an image no larger than 8 MB.', 'error')
-      event.target.value = ''
-      return
-    }
-    if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview)
-    setPhotoFile(file)
-    setPhotoPreview(URL.createObjectURL(file))
-    setRemovePhoto(false)
-  }
-
-  const clearPhoto = () => {
-    if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview)
-    setPhotoFile(null)
-    setPhotoPreview(null)
-    setRemovePhoto(Boolean(item?.photoUrl))
-  }
-
-  const choosePrescription = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
-      showToast('Use a JPEG, PNG, WebP or PDF prescription attachment.', 'error')
-      event.target.value = ''
-      return
-    }
-    if (file.size > 12 * 1024 * 1024) {
-      showToast('Choose a prescription image or PDF no larger than 12 MB.', 'error')
-      event.target.value = ''
-      return
-    }
-    setPrescriptionFile(file)
-    setRemovePrescription(false)
-  }
-
-  const clearPrescription = () => {
-    setPrescriptionFile(null)
-    setRemovePrescription(Boolean(item?.prescriptionDocumentUrl))
-  }
-
-  const selectedRecipients = extractKnownRecipients(form.prescribedFor)
-  const toggleRecipient = (name: typeof medicineRecipientChoices[number]) => {
-    const current = extractKnownRecipients(form.prescribedFor)
-    const next = name === 'Everyone'
-      ? (current.includes('Everyone') ? [] : ['Everyone'])
-      : current.includes(name)
-        ? current.filter((itemName) => itemName !== name)
-        : [...current.filter((itemName) => itemName !== 'Everyone'), name]
-    update('prescribedFor', medicineRecipientChoices.filter((choice) => next.includes(choice)).join(', '))
-  }
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault()
-    setError(null)
-    if (!form.name.trim()) {
-      setError('Enter the medicine name.')
-      return
-    }
-    if (!parentMode.active || !parentMode.token) {
-      parentMode.openUnlock()
-      return
-    }
-    save.mutate()
-  }
-
-  return (
-    <>
-      <Drawer open onClose={onClose} title={item ? `Edit ${item.name}` : 'Add medicine'} eyebrow="Medicine cabinet">
-        <form className="medicine-editor" onSubmit={submit}>
-          {!parentMode.active && (
-            <button type="button" className="medicine-editor__locked" onClick={parentMode.openUnlock}>
-              <LockKeyhole size={18} /><span><strong>Parent Mode is locked</strong><small>Unlock to save changes.</small></span>
-            </button>
-          )}
-
-          <section className="medicine-photo-editor">
-            <div className="medicine-photo-editor__preview">
-              {photoPreview ? <img src={photoPreview} alt="Medicine preview" /> : <span><Camera size={31} /><small>Add a clear photo of the front</small></span>}
-            </div>
-            <div>
-              <div className="medicine-photo-editor__actions">
-                <label className="button button--secondary medicine-photo-editor__choose">
-                  <Camera size={17} /> Take photo
-                  <input type="file" accept="image/*" capture="environment" onChange={choosePhoto} />
-                </label>
-                <label className="button button--secondary medicine-photo-editor__choose">
-                  <ImagePlus size={17} /> {photoPreview ? 'Replace from library' : 'Choose photo'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
-                </label>
-              </div>
-              {photoPreview && <button type="button" className="medicine-photo-editor__remove" onClick={clearPhoto}><Trash2 size={14} /> Remove photo</button>}
-              <p>A photo helps the family identify the exact bottle or packet.</p>
-            </div>
-          </section>
-
-          <div className="medicine-editor__section">
-            <h3>Essential details</h3>
-            <div className="medicine-editor__priority-grid">
-              <label className="field"><span>Name *</span><input autoFocus value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Name on the bottle or packet" /></label>
-              <label className="field medicine-editor__expiry-field"><span>Pack expiry</span><input type="date" value={form.manufacturerExpiryDate} onChange={(event) => update('manufacturerExpiryDate', event.target.value)} /></label>
-            </div>
-            <fieldset className="medicine-recipient-picker">
-              <legend>For</legend>
-              <div>
-                {medicineRecipientChoices.map((name) => (
-                  <button type="button" className={selectedRecipients.includes(name) ? 'is-active' : ''} aria-pressed={selectedRecipients.includes(name)} onClick={() => toggleRecipient(name)} key={name}>
-                    {name}
-                  </button>
-                ))}
-              </div>
-              <small>Choose Everyone or one or more family members.</small>
-            </fieldset>
-            <label className="field"><span>Reason / prescribed for</span><textarea rows={2} value={form.reason} onChange={(event) => update('reason', event.target.value)} placeholder="For example: baby throwing up, ear infection, fever" /></label>
-            <fieldset className="medicine-status-picker">
-              <legend>Status</legend>
-              {(['InStock', 'Low', 'Finished'] as const).map((status) => (
-                <label className={form.status === status ? 'is-active' : ''} key={status}>
-                  <input type="radio" name="status" value={status} checked={form.status === status} onChange={() => update('status', status)} />
-                  {getMedicineStatusLabel(status)}
-                </label>
-              ))}
-            </fieldset>
-          </div>
-
-          <section className="medicine-prescription-editor">
-            <span><Paperclip size={24} /></span>
-            <div>
-              <h3>Prescription paper</h3>
-              <p>Keep a photo or PDF of the prescription beside this medicine.</p>
-              {(prescriptionFile || item?.prescriptionDocumentUrl) && !removePrescription && (
-                <div className="medicine-prescription-editor__file">
-                  <FileText size={17} />
-                  <strong>{prescriptionFile?.name ?? 'Prescription attached'}</strong>
-                  {item?.prescriptionDocumentUrl && !prescriptionFile && <a href={item.prescriptionDocumentUrl} target="_blank" rel="noreferrer">Open</a>}
-                </div>
-              )}
-              <div className="medicine-prescription-editor__actions">
-                <label className="button button--secondary medicine-photo-editor__choose"><Camera size={16} />Take photo<input type="file" accept="image/*" capture="environment" onChange={choosePrescription} /></label>
-                <label className="button button--secondary medicine-photo-editor__choose"><FileText size={16} />Choose image or PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={choosePrescription} /></label>
-                {(prescriptionFile || item?.prescriptionDocumentUrl) && !removePrescription && <button type="button" className="medicine-photo-editor__remove" onClick={clearPrescription}><Trash2 size={14} /> Remove</button>}
-              </div>
-            </div>
-          </section>
-
-          <div className="medicine-editor__section medicine-editor__identification">
-            <h3>Identify and store it</h3>
-            <label className="field"><span>Strength or form</span><input value={form.strengthOrForm} onChange={(event) => update('strengthOrForm', event.target.value)} placeholder="For example: 120 mg / 5 ml syrup" /></label>
-            <label className="field"><span>Storage location</span><input value={form.storageLocation} onChange={(event) => update('storageLocation', event.target.value)} placeholder="For example: fridge, top shelf" /></label>
-          </div>
-
-          <details className="medicine-editor__optional" open={Boolean(item?.doctorInstructions || item?.dosage || item?.openedDate || item?.discardAfterDate || item?.barcode)}>
-            <summary>Prescription, dates and other details</summary>
-            <div className="medicine-editor__optional-body">
-              <label className="field"><span>Dosage as instructed</span><textarea rows={2} value={form.dosage} onChange={(event) => update('dosage', event.target.value)} placeholder="Record the wording you were given" /></label>
-              <label className="field"><span>Doctor's instructions</span><textarea rows={4} value={form.doctorInstructions} onChange={(event) => update('doctorInstructions', event.target.value)} placeholder="Record the instructions exactly; House Hub will not interpret them" /></label>
-              <div className="medicine-editor__date-grid">
-                <label className="field"><span>Prescription date</span><input type="date" value={form.prescriptionDate} onChange={(event) => update('prescriptionDate', event.target.value)} /></label>
-                <label className="field"><span>Opened date</span><input type="date" value={form.openedDate} onChange={(event) => update('openedDate', event.target.value)} /></label>
-                <label className="field"><span>Discard after</span><input type="date" value={form.discardAfterDate} onChange={(event) => update('discardAfterDate', event.target.value)} /></label>
-              </div>
-              <label className="field"><span>Category</span><input value={form.category} onChange={(event) => update('category', event.target.value)} placeholder="Optional grouping" /></label>
-              <label className="field"><span>Barcode</span><input inputMode="numeric" value={form.barcode} onChange={(event) => update('barcode', event.target.value)} placeholder="Scan support can use this later" /></label>
-            </div>
-          </details>
-
-          {error && <p className="medicine-editor__error" role="alert">{error}</p>}
-          <footer className="medicine-editor__footer">
-            {item ? <Button type="button" variant="ghost" icon={<Trash2 size={16} />} onClick={() => setDeleteOpen(true)}>Delete</Button> : <span />}
-            <div>
-              <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-              <Button type="submit" busy={save.isPending}>{item ? 'Save changes' : 'Add medicine'}</Button>
-            </div>
-          </footer>
-        </form>
-      </Drawer>
-      <Dialog
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        title="Delete medicine?"
-        description={item ? `${item.name}, its photo and any prescription attachment will be permanently removed.` : undefined}
-        className="medicine-delete-dialog"
-      >
-        <div className="medicine-delete-confirmation">
-          <p>This cannot be undone. If the medicine is simply used up, setting it to Finished keeps the record available.</p>
-          <div><Button variant="secondary" onClick={() => setDeleteOpen(false)}>Keep record</Button><Button variant="danger" icon={<Trash2 size={16} />} busy={remove.isPending} onClick={() => remove.mutate()}>Delete permanently</Button></div>
-        </div>
-      </Dialog>
-    </>
-  )
-}
-
-function MedicinePageState({ icon, title, message, action }: { icon: React.ReactNode; title: string; message: string; action: React.ReactNode }) {
-  return (
-    <section className="medicine-page-state">
-      <span>{icon}</span><h2>{title}</h2><p>{message}</p>{action}
-    </section>
-  )
-}
-
-function MedicinePageSkeleton() {
-  return (
-    <div className="medicine-skeleton" aria-label="Loading medicine cabinet">
-      <div className="skeleton medicine-skeleton__summary" />
-      <div className="medicine-grid">
-        {Array.from({ length: 4 }, (_, index) => <div className="skeleton medicine-skeleton__card" key={index} />)}
-      </div>
-    </div>
-  )
-}
-
-function createMedicineForm(item: MedicineItem | null): MedicineFormState {
-  const structuredRecipients = extractKnownRecipients(item?.prescribedFor ?? '')
-  return {
-    name: item?.name ?? '', status: item?.status ?? 'InStock', strengthOrForm: item?.strengthOrForm ?? '',
-    category: item?.category ?? '', manufacturerExpiryDate: item?.manufacturerExpiryDate ?? '',
-    openedDate: item?.openedDate ?? '', discardAfterDate: item?.discardAfterDate ?? '',
-    prescribedFor: structuredRecipients.join(', '), reason: item?.reason ?? extractLegacyReason(item?.prescribedFor ?? ''), prescriptionDate: item?.prescriptionDate ?? '',
-    dosage: item?.dosage ?? '', doctorInstructions: item?.doctorInstructions ?? '',
-    storageLocation: item?.storageLocation ?? '', barcode: item?.barcode ?? '',
-  }
-}
-
-function toUpsertRequest(form: MedicineFormState): MedicineUpsertRequest {
-  return {
-    name: form.name.trim(), status: form.status, strengthOrForm: toNullableText(form.strengthOrForm),
-    category: toNullableText(form.category), manufacturerExpiryDate: form.manufacturerExpiryDate || null,
-    openedDate: form.openedDate || null, discardAfterDate: form.discardAfterDate || null,
-    prescribedFor: toNullableText(form.prescribedFor), reason: toNullableText(form.reason), prescriptionDate: form.prescriptionDate || null,
-    dosage: toNullableText(form.dosage), doctorInstructions: toNullableText(form.doctorInstructions),
-    storageLocation: toNullableText(form.storageLocation), barcode: toNullableText(form.barcode),
-  }
-}
-
-function extractKnownRecipients(value: string) {
-  const normalised = value.toLocaleLowerCase()
-  if (normalised.includes('everyone') || normalised.includes('general household')) return ['Everyone']
-  return medicineRecipientChoices.filter((name) => name !== 'Everyone' && new RegExp(`\\b${name}\\b`, 'i').test(value))
-}
-
-function extractLegacyReason(value: string) {
-  if (!value.trim()) return ''
-  if (/^general household$/i.test(value.trim())) return ''
-  const recipients = extractKnownRecipients(value)
-  const exactStructured = value.split(',').map((part) => part.trim()).filter(Boolean)
-    .every((part) => medicineRecipientChoices.some((name) => name.toLocaleLowerCase() === part.toLocaleLowerCase()))
-  if (exactStructured) return ''
-  return recipients.reduce((reason, name) => reason.replace(new RegExp(`\\b${name}\\b`, 'ig'), ''), value)
-    .replace(/^[\s,;:\-]+|[\s,;:\-]+$/g, '')
-    .replace(/\s{2,}/g, ' ')
-}
-
-function getMedicineRecipientLabel(item: MedicineItem) {
-  const recipients = extractKnownRecipients(item.prescribedFor ?? '')
-  if (recipients.length > 0) return recipients.join(', ')
-  return item.prescribedFor?.trim() || 'Everyone'
-}
-
-function formatDate(value: string | null) {
-  if (!value) return null
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
 }

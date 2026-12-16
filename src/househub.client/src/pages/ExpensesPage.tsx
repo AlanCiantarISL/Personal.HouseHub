@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleAlert, LockKeyhole, Plus, ReceiptText, RefreshCw, Trash2, WalletCards } from 'lucide-react'
 import { Button } from '../components/ui/Button'
@@ -23,7 +24,15 @@ export function ExpensesPage() {
   const parentMode = useParentMode()
   const { showToast } = useToast()
   const expenses = useSharedHouseholdState<Expense[]>('expenses', [])
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [drawerOpen, setDrawerOpen] = useState(() => parentMode.active && location.state?.create === true)
+  useEffect(() => {
+    if (location.state?.create) void navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
+  useEffect(() => {
+    if (!parentMode.active) setDrawerOpen(false)
+  }, [parentMode.active])
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [currencyCode, setCurrencyCode] = useState('EUR')
   const [draft, setDraft] = useState<ExpenseDraft>(createEmptyDraft)
@@ -69,11 +78,10 @@ export function ExpensesPage() {
     return false
   }
 
-  const beginAdd = () => {
-    if (!requireParentMode()) return
+  const beginAdd = () => parentMode.openProtected(() => {
     setDraft(createEmptyDraft())
     setDrawerOpen(true)
-  }
+  })
 
   const saveExpense = (event: React.FormEvent) => {
     event.preventDefault()
@@ -155,7 +163,7 @@ export function ExpensesPage() {
           </div>
         </aside>
       </div>
-      <Drawer open={drawerOpen} onClose={() => { if (!busy) setDrawerOpen(false) }} title="Add an expense" eyebrow="Household spending" className="expenses-drawer quick-entry-sheet" bodyClassName="quick-entry-sheet__body">
+      <Drawer open={drawerOpen && parentMode.active} onClose={() => { if (!busy) setDrawerOpen(false) }} title="Add an expense" eyebrow="Household spending" className="expenses-drawer quick-entry-sheet" bodyClassName="quick-entry-sheet__body">
         <form className="stack" onSubmit={saveExpense}>
           <label className="field"><span>What was it?</span><input autoFocus required maxLength={200} disabled={busy} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="e.g. Weekly supermarket shop" /></label>
           <label className="field"><span>Amount ({currencyCode})</span><input type="number" inputMode="decimal" min="0.01" step="0.01" required disabled={busy} value={draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.target.value })} placeholder="0.00" /></label>
@@ -165,7 +173,7 @@ export function ExpensesPage() {
           </div>
           <label className="field"><span>Date</span><input type="date" required disabled={busy} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></label>
           {expenses.saveError && <div className="expenses-save-error" role="alert"><CircleAlert size={17} /><div><strong>Not saved</strong><span>{expenses.saveError.message}</span></div></div>}
-          <p className="form-hint"><LockKeyhole size={13} /> Unlock Parent Mode before changing shared expenses.</p>
+          <p className="form-hint"><LockKeyhole size={13} /> Only parents can change shared expenses.</p>
           <div className="expenses-drawer-actions"><Button type="submit" icon={<Plus size={18} />} busy={busy} disabled={!draft.description.trim() || !Number.isFinite(Number(draft.amount)) || Number(draft.amount) <= 0 || !draft.date || expenses.loading || Boolean(expenses.error)}>Save in House Hub</Button></div>
         </form>
       </Drawer>

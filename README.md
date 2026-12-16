@@ -1,53 +1,68 @@
 # House Hub
 
-House Hub is a self-hosted family dashboard designed primarily for a kitchen iPad. It preserves the supplied Claude visual language, dark navigation shell, global search and temporary Parent Mode while keeping household-owned records on one local server.
+House Hub puts the family calendar, shopping, cupboard stock, medicine and household jobs on a kitchen iPad and the phones that go out with you. One ASP.NET Core app serves the interface and stores shared data in SQLite. The home screen shows a short agenda and counts; it never lists cabinet contents or personal instructions.
+
+## First look
+
+For a safe trial on Home Assistant Green, see [Green preview and rollback](home-assistant/PREVIEW.md). From the repository root, `pwsh ./home-assistant/Build-Package.ps1 -Preview` creates a **separate** preview package; it does not install anything. Use its own test PIN, storage, port and (if needed) separate Tailscale identity. Never point a preview at the live database or run the ordinary upgrade script to try it. Match the Green’s time zone and household settings (e.g. `Europe/Malta`), then check that dates on the phone and iPad agree around midnight.
+
+- **On the wall:** use the four shortcuts for a grocery, event, expense or Home Assistant control. **Kitchen** opens a quick stock check; a single change can be undone. No grocery names appear there until you open it.
+- **At the shop:** choose the shop, follow its aisle order, scan or type a barcode and explicitly confirm the quantity. The basket records what you actually took. No second checkout is needed.
+- **For parents:** the Medicine tile shows how many packs need review. Unlock to check dates, stock, pictures or recorded notes. Lock again when you finish.
+- **Between devices:** each visible screen checks a small change cursor every three seconds. It refreshes affected records after a change, on returning to the app or when the connection recovers. If the server cannot confirm a save, check the latest list or basket before repeating it. Nothing queues offline.
 
 ## What is implemented
 
 - ASP.NET Core 10 API, EF Core, SQLite migrations, Data Protection, health checks and server-side integration credentials.
 - React 19, strict TypeScript, Vite, TanStack Query, Motion, reusable cards/overlays/toasts and an iPad-first responsive layout.
-- No-login household viewing. Protected changes use a temporary Parent Mode session.
-- A calm Home dashboard with live Google Calendar summaries, direct quick-entry actions, Inventory Kitchen Check and a bounded Needs Attention feed.
+- No-login household overview. Protected changes and viewing the medicine cabinet require temporary Parent Mode. Keep the service on a trusted network or restricted private tailnet, not the public internet.
+- An illustrated, time-aware Home dashboard with summaries from the selected household calendars, direct quick entry, stock checks and maintenance reminders.
 - Live Home Assistant weather and seven-day forecast, household energy, home/phone/tablet batteries, appliance status and selected AC/vacuum quick controls.
 - An Audi Q4 placeholder and climate-command seam that remain honest while the upstream Audi integration is unavailable.
 - Calendar day, week and month views. Google Calendar remains the source of truth, while House Hub can create a simple event directly in a selected writable Google calendar.
 - Medicine records in SQLite with structured recipients, reason, expiry handling, camera/file capture, doctor instructions and image/PDF prescription attachments.
 - Shared, server-persistent Inventory, Chores, Kids/Star Quest, Recipes and meal plan, Expenses, Upkeep, Warranty, Vehicle, Notes and Pet care.
 - Inventory barcode scanning with local duplicate detection, review-before-save product lookup, manual number entry and safely cached product photos.
-- A mobile-first Shopping mode. It asks where you are shopping, then groups the one shared household list by that store's aisles in your walking order, with anything unplaced under Other. Scanning a barcode crosses items off, and anything new can be added from the aisle you are standing in.
-- Shopping restocks Inventory as you go. Crossing an item off asks how many went in the trolley, plus an optional expiry, then moves that quantity into stock. Putting an item back takes exactly the same quantity out again.
-- A Browse aisles view of everything the household owns, grouped by the current store's aisles, so a trip can be built from your own products rather than from memory.
+- Shopping that starts from Inventory. Find an existing product, create a missing one or open a shop's walking order directly.
+- Review a scan or tap a product to stock the amount bought, with a matching basket receipt and Undo. Unbought quantities stay on the list.
+- An aisle browser grouped by each store's layout, including legacy PAMA placements.
 - Automatic restocking: when a product's stock drops to its warn level, it is added to the shopping list on the spot.
-- Warranty and Pet attachments stored beside the household database; Medicine and OurGroceries-imported images use the same server data area.
-- Splitwise-backed shared expenses when configured, with an explicit House Hub fallback that still persists across devices.
-- A review-first OurGroceries Supermarket sync and a separate PAMA catalogue import, including aisle metadata, categories and available product photos.
-- Global search across Medicine and the supported shared household modules.
+- Warranty and Pet attachments stored beside the household database; Medicine and imported images use the same server data area.
+- Shared household Lists and Expenses, stored by House Hub.
+- Medicine cabinet review for low stock and expiry, with an optional, explicitly shared pharmacy reminder.
+- Search across supported shared household modules. Search for medicines separately inside the unlocked cabinet.
 - PWA manifest, House Hub home-screen icon and production service worker that caches only the app shell.
 - One-origin Docker build for amd64 or arm64, plus frontend and backend tests.
 
-No module is hidden behind a “More” menu. The sidebar includes Home, Calendar, Shopping, Inventory, Medicine, Chores, Kids, Pet, Recipes, Expenses, House, Energy, Upkeep, Warranty, Vehicle, Notes and Settings.
+Use the sidebar on larger displays or **All pages** on a phone. An in-store trip keeps the menu accessible, even while the normal tab bar is hidden.
 
 ### Shopping and store layouts
 
-Shopping is designed for a phone in a shop; the iPad layout still works. Adding something to the list stays store-agnostic — Inventory's “Add to list” is the only action, and the same line appears in whichever shop you open.
+In **Shopping**, type a few words to search the existing Inventory by name, brand, size or barcode before creating a product. A new product starts at zero stock. Adjust the planned quantity with the minus and plus buttons. Adding to the list never counts as buying.
 
-Each store owns an ordered list of aisles, edited under **Settings → Shops and aisles** with Parent Mode. That list mixes numbered aisles with named sections that have no number, such as Frozen, Baby or Health, and the whole thing is sortable, so Health can sit first and Frozen last no matter how the numbers run. Generating a range like “aisles 1 to 45” skips numbers the store already has, so it is safe to run again.
+Each store owns an ordered list of aisles, editable in the shop view or under **Settings → Shops and aisles** with Parent Mode. That list mixes numbered aisles with named sections that have no number, such as Frozen, Baby or Health, and the whole thing is sortable, so Health can sit first and Frozen last no matter how the numbers run. Generating a range like “aisles 1 to 45” skips numbers the store already has, so it is safe to run again.
 
-On a phone the store screen takes over the whole display: the search bar, household status bar and tab bar are all hidden, since none of them help while shopping and the back chevron is the only navigation needed. The store name and the view switch stay frozen at the top while the list scrolls. The kitchen iPad keeps its full shell.
+Pick a store directly. On a phone the store view drops the household readings and tab bar. Use the menu for any other page or Back to return to the shared list.
 
-The store screen has two views. **To buy** is the list, grouped by aisle. **Browse aisles** is everything you own that could be bought there, also grouped by aisle, so you can walk an aisle and tap what you need onto the list. Products already on the list are marked, and anything not yet placed can be given an aisle inline.
+**To buy** follows the walking order, with unplaced products under **Other**. **Aisles** shows all the products you can buy there. **Basket** contains purchases and lets you undo a mistake. Pharmacy and Homemate use plain lists without an aisle browser.
 
 Opening an item's options in a shop shows its photo, brand, pack size and current stock at home, which is what tells four similar packets apart on a shelf. Tapping the photo fills the screen with it; tapping again, or pressing Escape, closes it. Photos are stored on the item itself, downscaled in the browser, so anyone can take one in a shop without Parent Mode.
 
-Crossing an item off is what puts it into stock, so a shop and an inventory top-up are the same action. The confirmation shows the resulting stock level before you commit, and un-crossing reverses exactly the quantity that was applied, even if the line was edited in between.
+**Scan product** checks Inventory first. If three cartons are on the list and one is in the fridge, confirming **Add 1** changes those numbers to two wanted and two in stock. **Add all 3** takes the full amount. You can also tap the item and enter the actual number plus an optional expiry date. Camera permission denied? Use **Enter barcode instead**.
+
+The basket is not a second checkout. Stock changes with each confirmed purchase. **Undo** backs out the amount recorded on the receipt; **Finish trip → Clear receipts** removes the visible receipts without changing stock again. New receipts are scoped to their store. Older receipts without a store keep their previous visibility. If a save cannot be confirmed, check the basket and inventory before scanning again. No writes are queued offline.
 
 ### Automatic restocking
 
-An item is added to the shopping list at the moment its stock *crosses* into its warn level — using the last spare, reversing a purchase, or editing the quantity down all trigger it.
+An item is added to Shopping when its stock first crosses into its warning level. A threshold of zero opts out. Undoing a purchase restores the original request rather than triggering another restock.
 
-The trigger is deliberately the crossing rather than the state. Most households keep a long tail of products sitting at or below their warn level indefinitely, so reacting to the state would sweep hundreds of them onto the list at once and re-add anything removed by hand. Items already low when the feature arrived are left alone; Inventory shows how many there are and offers a one-off **Add them all**. Products new to the document are never swept in, so an import cannot flood the list.
+**Inventory → Review** lets you select the low products that still need a shopping entry. This avoids sweeping a long list of already-low or newly imported items into the next trip. **Check dates** surfaces products still in stock whose recorded date is past or within the next seven days.
 
-An inventory item's aisle for a store is picked from that store's list rather than typed. Until you lay anything out, PAMA is derived from the aisle numbers already in Inventory, so the first visit is useful immediately. Placing an item in a numbered PAMA aisle keeps the older `pamaAisle` value in step, so the existing OurGroceries sync continues to work unchanged.
+Until you set up any aisles, PAMA's walking order comes from the aisle numbers already in Inventory. Editing a numbered PAMA placement also updates the older `pamaAisle` field. No real-world shop layout is assumed.
+
+### Medicine cabinet
+
+**Review** brings together low or finished stock and in-use packs with a recorded expiry or discard date due within 30 days or already past. The cabinet distinguishes the pack's printed expiry from an earlier recorded discard date. Search by strength, form or location to distinguish similar products. Parent Mode protects records, edits, images and prescription attachments. Locking clears the private query cache. The shared wall gets counts only. **Add to pharmacy list** previews the exact name and strength or form before sharing; it never copies the recipient, reason, instructions or attachments. The reminder does not alter the medicine record and buying it does not mark a dose or refill.
 
 ## Data ownership and persistence
 
@@ -58,10 +73,9 @@ An inventory item's aisle for a store is picked from that store's list rather th
 | Warranty and Pet documents/images | House Hub SQLite metadata and server uploads |
 | Calendar events | Google Calendar; House Hub stores the encrypted connection and display mappings |
 | Weather, energy, device/appliance status, quick controls and optional Audi data | Home Assistant |
-| Splitwise expenses | Splitwise while connected; House Hub shared storage for explicit fallback entries |
-| Shopping list, store placements and expiry | The shared House Hub `inventory` document, so a cross-off in a shop reaches the kitchen iPad immediately |
+| Expenses and Lists | Shared House Hub documents in SQLite |
+| Shopping list, receipts, store placements and expiry | The shared House Hub `inventory` document; other screens refresh from the server |
 | Shops, stores and their aisle layouts | The shared House Hub `shops` document |
-| OurGroceries shopping lists | OurGroceries; Inventory keeps its shared linkage and aisle metadata in House Hub |
 | Bin collection round | House Hub client rule in `src/househub.client/src/lib/bin-day.ts` |
 
 Every House Hub-owned record is shared across browsers and installed PWAs. Browser storage is used only for transient UI state; it is not a household data store.
@@ -98,7 +112,7 @@ Set `HOUSEHUB_PARENT_PIN` in the ignored root `.env` file before using protected
 
 Copy the sections you need from `src/HouseHub.Api/appsettings.Local.example.json` into the ignored `src/HouseHub.Api/appsettings.Local.json`. This is the most convenient place for a private household installation to keep Home Assistant entity mappings.
 
-The development API also reads the supported Google Calendar, OurGroceries, Splitwise and Parent Mode entries from the ignored root `.env` file, so the same private values survive ordinary local restarts and Docker runs. .NET user-secrets remain an alternative.
+The development API also reads the supported Google Calendar and Parent Mode entries from the ignored root `.env` file, so the same private values survive ordinary local restarts and Docker runs. .NET user-secrets remain an alternative.
 
 Never commit or paste access tokens, passwords, OAuth client secrets or the Parent Mode PIN into tracked files.
 
@@ -124,7 +138,7 @@ For this PC installation, the easiest start or update command is:
 
 Open [http://localhost:5173](http://localhost:5173) on this PC or `http://YOUR-PC-IP:5173` on the home network. The starter prints the current LAN address. Port 5173 deliberately remains available so the existing iPad PWA shortcut continues working; port 8080 serves the same production container.
 
-The starter verifies Docker Desktop, creates the external `househub-household-data` volume when needed, includes the private Home Assistant override when present, builds the latest code and starts the container in the background. The current PC installation has already imported the existing SQLite database, uploads and Data Protection keys into that volume.
+The starter verifies Docker Desktop, creates the external `househub-household-data` volume when needed, includes the private Home Assistant override when present, builds the latest code and starts the container in the background. Treat that volume as live household data. Do not use the starter to launch a disposable preview.
 
 To stop it manually:
 
@@ -142,7 +156,7 @@ Copy-Item .env.example .env
 .\Start-HouseHub.ps1
 ```
 
-`appsettings.Local.json` is mounted read-only at runtime and is never copied into the image. Keep Google Calendar, OurGroceries, Splitwise and Parent Mode deployment values in `.env`.
+`appsettings.Local.json` is mounted read-only at runtime and is never copied into the image. Keep Google Calendar and Parent Mode deployment values in `.env`.
 
 ### Private access away from home
 
@@ -166,8 +180,6 @@ Do not add a router port forward for House Hub when using this setup.
 
 - [Google Calendar](docs/GOOGLE_CALENDAR_SETUP.md)
 - [Home Assistant household systems](docs/HOME_ASSISTANT_SETUP.md)
-- [OurGroceries adapter and Inventory sync](docs/OUR_GROCERIES_SETUP.md)
-- [Splitwise expenses](docs/SPLITWISE_SETUP.md)
 - [Inventory barcode scanning](docs/BARCODE_SCANNING.md)
 
 Settings reports connection health from the live endpoints. In particular, Home Assistant is considered connected when any real weather, energy, battery/appliance or quick-control subsystem responds; it does not depend on the optional Audi integration.
@@ -178,9 +190,26 @@ Settings reports connection health from the live endpoints. In particular, Home 
 dotnet test HouseHub.slnx --configuration Release
 
 Set-Location src/househub.client
+npm ci
 npm test
 npm run build
 ```
+
+For the browser suite, run from `src/househub.client` with .NET 10, Node 24 and a Chromium browser:
+
+```powershell
+# Use an existing Edge installation, or install Playwright's Chromium instead.
+$env:HOUSEHUB_BROWSER = 'msedge'
+npm run test:household
+
+# Optional second browser engine. Keep the previous output separate.
+npx playwright install webkit
+$env:HOUSEHUB_ENGINE = 'webkit'
+npx playwright test --config e2e/playwright.config.ts --output ../../tests/househub-results/webkit
+Remove-Item Env:HOUSEHUB_ENGINE
+```
+
+The tests launch a temporary loopback-only API and SQLite database per scenario, using synthetic inventory, cabinet data and camera frames. They exercise the production web build at phone and tablet sizes. Screenshots are written to the ignored `tests/househub-results/` directory. No Home Assistant, real camera or household credentials are required. The Playwright projects use 393 × 852 and 1024 × 768 with additional rotated and portrait captures. Windows WebKit has no live video stream in this test host: the barcode camera test requires a supported engine, and manual entry is exercised on both. Browser emulation is not a substitute for a real iPhone/iPad camera, home-screen install or live integration check.
 
 The production container can also be checked with:
 
@@ -197,7 +226,6 @@ docker compose build
 - Disconnected or example data is labelled rather than presented as live.
 - Core local features continue while the internet is unavailable, provided the House Hub server and home network are working. There is no browser-side offline write queue.
 - There is no multi-tenancy, generic repository framework, event bus or speculative sync engine.
-- The OurGroceries protocol is unofficial and isolated behind an interface so a website change cannot break the rest of House Hub.
 
 See [PROJECT_RULES.md](PROJECT_RULES.md) before adding another implementation slice.
 

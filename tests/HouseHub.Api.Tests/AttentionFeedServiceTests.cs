@@ -66,12 +66,9 @@ public sealed class AttentionFeedServiceTests
 
         var items = await fixture.Service.GetTodayAsync(CancellationToken.None);
 
-        Assert.Contains(items, item =>
-            item.Kind == "medicine"
-            && item.Title.Contains("running low", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(items, item =>
-            item.Kind == "medicine"
-            && item.Title.Contains("expiry", StringComparison.OrdinalIgnoreCase));
+        var medicine = Assert.Single(items, item => item.Kind == "medicine");
+        Assert.Equal("1 item to check", medicine.Title);
+        Assert.DoesNotContain("Calpol", medicine.ToString());
         Assert.Contains(items, item =>
             item.Kind == "upkeep"
             && item.Title.Contains("due today", StringComparison.OrdinalIgnoreCase));

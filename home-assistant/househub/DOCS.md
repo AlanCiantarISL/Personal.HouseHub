@@ -1,14 +1,14 @@
 # HouseHub on Home Assistant Green
 
-This app serves HouseHub directly on port 8080. No sidebar or Home Assistant API permissions are needed. Keep it on your private network.
+This app serves HouseHub on container port 8080. New installs default to LAN port 8080; retain the configured host port for existing installs (the existing private Serve proxy uses 8099). For a parallel trial follow home-assistant/PREVIEW.md instead. No sidebar or Home Assistant API permission is required for basic operation. Keep it on your private network.
 
 ## Prepare and install
 
-1. On your PC run `./home-assistant/Build-Package.ps1` from the HouseHub project. The installer ZIP contains source code, not credentials or household data.
+1. On your PC use PowerShell 7 and run `./home-assistant/Build-Package.ps1` from a clean Git checkout. The installer ZIP contains selected application sources and web assets. Keep it private; do not copy credentials, uploads or household backups into it.
 2. Use the Home Assistant Samba or Terminal & SSH app to extract the ZIP so that `/addons/househub/config.yaml` and `/addons/househub/Dockerfile` exist. The complete `src` directory in the package must be beside them.
 3. In Home Assistant, enable Advanced Mode in your user profile. Open Settings > Apps > Install app, then use the menu to check for updates/reload. Find HouseHub under Local apps and install it. The first build on the Green may take several minutes and needs internet access.
 4. Before starting, enter your existing Parent Mode PIN in the Configuration tab. Enable Start on boot and Watchdog in the Info tab.
-5. Open `http://GREEN-IP:8080`. Reserve the Green's IP address in your router so this address stays stable.
+5. Open `http://GREEN-IP:8080` or the assigned host port. Reserve the Green's IP address in your router so this address stays stable.
 
 ## Integration settings
 

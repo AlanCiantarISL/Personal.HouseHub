@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 
 let openModalCount = 0
 
@@ -14,6 +14,7 @@ interface ModalBaseProps {
 }
 
 export function ModalBase({ open, onClose, children, panelClassName, labelledBy, keyboardAware = false }: ModalBaseProps) {
+  const reduced = useReducedMotion()
   const backdropRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -113,7 +114,7 @@ export function ModalBase({ open, onClose, children, panelClassName, labelledBy,
     <motion.div
       ref={backdropRef}
       className={`modal-backdrop${keyboardAware ? ' modal-backdrop--keyboard-aware' : ''}`}
-      initial={{ opacity: 0 }}
+      initial={reduced ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       onMouseDown={(event) => {
         if (event.currentTarget === event.target) onClose()
@@ -126,7 +127,7 @@ export function ModalBase({ open, onClose, children, panelClassName, labelledBy,
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        initial={reduced ? false : { opacity: 0, y: 18, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', damping: 28, stiffness: 340 }}
       >

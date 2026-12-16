@@ -1,14 +1,39 @@
-.inventory-shopping-add { display: grid; gap: 12px; min-width: 0; }
-.inventory-shopping-add__fields { display: grid; grid-template-columns: minmax(0, 1fr) 82px; gap: 10px; }
-.inventory-shopping-add input, .inventory-shopping-add select { font-size: 16px; }
-.inventory-shopping-add__hint { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
-.inventory-shopping-add__results { list-style: none; margin: 0; padding: 0; }
-.inventory-shopping-add__results button { width: 100%; min-height: 60px; display: grid; grid-template-columns: 38px minmax(0, 1fr) 20px; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
-.inventory-shopping-add__results button:hover { background: var(--canvas); }
-.inventory-shopping-add__results button:disabled { opacity: .5; cursor: default; }
-.inventory-shopping-add__results strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
-.inventory-shopping-add__results small { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 11px; line-height: 1.4; }
-.inventory-shopping-add__image { width: 38px; height: 38px; display: grid; place-items: center; background: var(--canvas); }
-.inventory-shopping-add__image img { width: 100%; height: 100%; object-fit: contain; }
-.inventory-shopping-add > .button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }
-.store-add-product { padding: 16px 0; border-top: 2px solid var(--line); }
+.market-find {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.market-find__bar {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; min-width: 0; padding: 2px 6px 2px 16px;
+  border: 1px solid #c9d6d2; border-radius: 16px; background: white; color: var(--hh-muted);
+}
+.market-find__bar > svg { flex: none; }
+.market-find__bar > input {
+  flex: 1; width: 100%; min-width: 0; min-height: 44px; padding: 0; font-size: 16px;
+  color: var(--hh-ink); background: transparent; border: 0; appearance: none;
+}
+.market-find__bar > input::placeholder { opacity: 1; color: var(--hh-muted); }
+.market-find__bar > input:focus { outline: none; }
+.market-find__bar:focus-within { border-color: var(--hh-accent); box-shadow: 0 0 0 3px #146b6127; }
+.market-find__bar > button { border: 0; background: transparent; width: 44px; min-height: 44px; display: grid; place-items: center; }
+.market-find__qty, .market-find__results button { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.market-find__qty { font-size: 15px; font-weight: 650; }
+.market-find__qty .grocer-step { background: #e7f1e9; }
+.market-find__hint, .market-find__new small { margin: 0; color: var(--hh-muted); font-size: 14px; line-height: 1.4; }
+.market-find__results {
+  display: grid; gap: 4px; background: white; padding: 4px; margin: -4px 0 0; border-radius: 16px;
+  list-style: none; max-height: min(45dvh, 360px); overflow: auto; border: 1px solid var(--hh-line);
+}
+.market-find__results button {
+  width: 100%; text-align: left; min-height: 66px; padding: 8px; border: 0; border-radius: 13px;
+  background: white; color: var(--hh-ink);
+}
+.market-find__results button:disabled { opacity: .56; }
+.market-find__results button:hover:not(:disabled) { background: #f2f8f2; }
+.market-find__results button:focus-visible { outline-offset: -2px; }
+.market-find__results button > span:nth-child(2) { flex: 1; min-width: 0; }
+.market-find__results button strong { display: block; font-size: 16px; letter-spacing: -.015em; }
+.market-find__results button small { display: block; margin-top: 3px; font-size: 14px; color: var(--hh-muted); }
+.market-find__results button > svg { color: var(--hh-accent); margin-right: 4px; }
+.market-find__new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.market-find__new .field, .market-find__new select { min-width: 0; max-width: 100%; }
+.market-find__new .grocer-btn > span { min-width: 0; overflow-wrap: anywhere; }

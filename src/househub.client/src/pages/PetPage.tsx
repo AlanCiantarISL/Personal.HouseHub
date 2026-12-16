@@ -320,7 +320,7 @@ export function PetPage() {
             </aside>
 
             {selectedPet && (
-              <main className="pet-detail">
+              <section className="pet-detail" aria-label="Pet details">
                 <section className="pet-profile-banner">
                   <span className="pet-profile-banner__avatar" aria-hidden="true">{petEmoji(selectedPet.species)}</span>
                   <div>
@@ -393,7 +393,7 @@ export function PetPage() {
                     )}
                   </section>
                 </div>
-              </main>
+              </section>
             )}
           </div>
         </>

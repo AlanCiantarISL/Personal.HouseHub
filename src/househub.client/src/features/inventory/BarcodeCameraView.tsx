@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { IScannerControls } from '@zxing/browser'
 import { CameraOff, LoaderCircle, ScanLine } from 'lucide-react'
 import { isSupportedBarcode } from './barcode-lookup'
+import './scanner.css'
 
 export type BarcodeCameraState = 'starting' | 'ready' | 'error'
 
@@ -53,8 +54,13 @@ export function BarcodeCameraView({
     report('starting', '')
 
     const startCamera = async () => {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      if (!window.isSecureContext) {
         report('error', 'Camera scanning needs the secure House Hub address. Open the Tailscale HTTPS link, or enter the barcode below.')
+        return
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        report('error', 'This browser cannot use the camera. Enter the barcode below instead.')
         return
       }
 
@@ -162,7 +168,7 @@ export function stopBarcodeCamera(
   controlsRef.current?.stop()
   controlsRef.current = null
   const stream = video?.srcObject
-  if (stream instanceof MediaStream) {
+  if (typeof MediaStream !== 'undefined' && stream instanceof MediaStream) {
     stream.getTracks().forEach((track) => track.stop())
   }
   if (video) video.srcObject = null
