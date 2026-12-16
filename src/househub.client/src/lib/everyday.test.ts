@@ -155,7 +155,7 @@ describe('daily stock and cabinet checks', () => {
     const noDate = { ...item, strengthOrForm: '50 ml', status: 'InStock', expiryState: 'None', effectiveExpiryDate: null } as MedicineItem
     const list = [item, noDate, { ...item, status: 'Finished' } as MedicineItem]
     expect(cabinetDateSource(item)).toBe('Discard after')
-    expect(filterMedicines(list, '100 spray', '', 'Review')).toEqual([item])
+    expect(filterMedicines(list, '100 spray', '', 'Review')).toEqual([item, list[2]])
     expect(filterMedicines(list, '', '', 'NoDate')).toEqual([noDate])
   })
 

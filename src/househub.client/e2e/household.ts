@@ -54,7 +54,7 @@ export const test = base.extend<{ household: TestHousehold }>({
           ? route.continue() : route.abort()
       })
       await page.addInitScript(() => {
-        if (Object.hasOwn(navigator.mediaDevices, 'getUserMedia')) return
+        if (!navigator.mediaDevices || Object.hasOwn(navigator.mediaDevices, 'getUserMedia')) return
         Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
           configurable: true, value: () => Promise.reject(new DOMException('No test camera', 'NotAllowedError')),
         })

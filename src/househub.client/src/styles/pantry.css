@@ -1,115 +1,120 @@
-.inventory-page__header { align-items: center; gap: 14px; }
-.inventory-page__header h1 { margin: 0; }
-.inventory-page__actions .button { min-height: 46px; padding-inline: 14px; font-size: 14px; min-width: 0; }
-.inventory-page__scan-button { background: var(--green); color: var(--paper); }
-.inventory-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line-soft); }
-.inventory-summary__item {
-  display: flex;
-  justify-content: center;
+/* Shared shopping + inventory vocabulary. Keep the rest of the family screens independent. */
+.grocer-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 22px);
+  color: var(--hh-ink);
+  overflow-wrap: anywhere;
+}
+.grocer-page h1 {
+  margin: 0;
+  font: 560 clamp(35px, 5vw, 54px)/1.04 var(--hh-display);
+  letter-spacing: -.046em;
+}
+.grocer-hero {
+  min-height: clamp(116px, 14vw, 154px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(39%, 226px);
   align-items: center;
-  gap: 8px;
-  min-height: 62px;
-  padding: 8px;
-  border-color: var(--line-soft);
+  padding-inline: clamp(18px, 3vw, 36px) clamp(6px, 2vw, 22px);
+  border-radius: var(--hh-radius);
+  background: var(--hh-sage);
+  color: var(--hh-ink);
 }
-.inventory-summary__item.is-active { background: var(--ink); color: var(--paper); }
-.inventory-summary__item.is-active small { color: inherit; }
-.inventory-summary__item > span { width: 30px; height: 30px; background: none; border: 0; color: inherit; }
-.inventory-summary__item:not(.is-active).inventory-summary__item--danger > span { color: var(--accent-dark); }
-.inventory-summary__item small { font-size: 13px; }
-.pantry-restock {
-  background: var(--paper);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 6px 2px 12px;
-  margin-bottom: 12px;
-  border-left: 4px solid var(--yellow);
-  font-size: 14px;
-  font-weight: 650;
+.grocer-hero > div:first-child { padding-block: 16px; }
+.grocer-hero > div > p { margin: 7px 0 0; font-size: clamp(14px, 1.65vw, 17px); line-height: 1.28; font-weight: 540; }
+.grocer-hero--shopping { background: var(--hh-apricot); }
+.grocer-hero .grocer-art { display: block; justify-self: center; width: 100%; max-height: 150px; }
+.grocer-heading { min-height: 44px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.grocer-heading h2 { margin: 0; font-size: clamp(19px, 2.2vw, 23px); font-weight: 690; letter-spacing: -.034em; }
+.grocer-heading > a { display: inline-flex; align-items: center; color: var(--hh-accent); min-height: 44px; gap: 3px; font-size: 15px; font-weight: 650; }
+.grocer-heading > a:hover { text-decoration: underline; }
+.grocer-note, .grocer-form .grocer-note { margin: 0; font-size: 14px; color: var(--hh-muted); line-height: 1.45; }
+.grocer-alert, .grocer-empty, .grocer-paper {
+  border-radius: var(--hh-radius); border: 1px solid var(--hh-line); background: var(--hh-surface); margin: 0;
 }
-.pantry-restock button { min-height: 44px; padding-inline: 12px; color: var(--green); font-size: 14px; background: none; border: 0; text-decoration: underline; font-weight: 740; cursor: pointer; }
-.pantry-alert, .restock-review [role=alert] { color: var(--accent-dark); font-size: 14px; line-height: 1.4; }
-.restock-review label { display: flex; align-items: center; gap: 14px; min-height: 64px; padding-block: 10px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
-.restock-review input { width: 23px; height: 23px; flex: none; margin: 0; accent-color: var(--green); }
-.restock-review label span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.restock-review label small { display: block; margin-top: 4px; color: var(--ink-soft); }
-.restock-review label span:last-child { font-size: 14px; }
-.restock-review footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; background: var(--paper); padding: 12px 0; }
-.restock-review footer .button { font-size: 14px; min-height: 46px; }
-.inventory-toolbar { min-height: 52px; border: 1px solid var(--line-soft); border-left: 4px solid var(--green); }
-.inventory-toolbar:focus-within { outline: 2px solid var(--green); }
-.inventory-toolbar > span { font-size: 12px; text-transform: none; letter-spacing: 0; }
-.inventory-search { min-width: 0; }
-.inventory-search input { font-size: 16px; min-width: 0; }
-.inventory-workspace { margin-top: 14px; gap: 16px; background: transparent; box-shadow: none; border: 0; grid-template-columns: 154px minmax(0, 1fr); align-items: start; }
-.inventory-categories { min-width: 0; border-right: 0; }
-.inventory-categories button { padding: 10px; font-size: 14px; overflow-wrap: anywhere; min-height: 46px; }
-.inventory-categories button small { font-size: 12px; }
-.inventory-categories button.is-active { color: var(--paper); background: var(--ink); border-color: var(--ink); }
-.inventory-categories button.is-active small { color: inherit; }
-.inventory-catalog { padding: 0; }
-.inventory-catalog__hint { font-size: 14px; margin: 4px 0 12px; }
-.inventory-grid { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
-.inventory-item {
-  grid-template-columns: 62px minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  background: var(--paper);
-  gap: 10px;
-  padding: 12px;
-  align-items: start;
-  border-top: 1px solid var(--line-soft);
+.grocer-alert {
+  display: flex; align-items: center; gap: 10px; padding: 14px; background: #fff3e6; border-color: #efc497; color: #713913;
+  font-size: 15px; line-height: 1.42; font-weight: 570; justify-content: space-between; flex-wrap: wrap;
 }
-.inventory-item__visual { width: 62px; height: 66px; background: var(--canvas); border: 0; }
-.inventory-item__title { align-items: flex-start; }
-.inventory-item__title strong { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; }
-.inventory-item__title button { width: 44px; height: 44px; margin: -10px -8px -8px 0; }
-.inventory-item__title button svg { width: 17px; height: 17px; }
-.inventory-item__main > small, .inventory-item__main > small.inventory-item__product-detail { font-size: 13px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
-.inventory-item__main > small.pantry-date { display: flex; gap: 6px; align-items: center; font-weight: 680; }
-.inventory-item__main > small.is-due { color: var(--accent-dark); }
-.inventory-state, .inventory-auto-buy { font-size: 12px; text-transform: none; letter-spacing: 0; padding: 4px 7px; }
-.inventory-item__badges { margin-top: 2px; }
-.inventory-item__shop { grid-area: 2 / 1 / 3 / 3; align-self: center; justify-self: end; width: 106px; min-height: 48px; font-size: 13px; border: 1px solid var(--green); color: var(--green); }
-.inventory-stepper { grid-area: 2 / 1 / 3 / 3; grid-template-columns: 46px minmax(0, 1fr) 46px; margin-right: 116px; border: 1px solid var(--line-soft); }
-.inventory-stepper button { min-height: 46px; background: var(--canvas); border-color: var(--line-soft) !important; }
-.inventory-stepper > span { flex-direction: column; gap: 1px; align-items: center; justify-content: center; padding: 0; }
-.inventory-stepper small { max-width: 100%; font-size: 11px; }
-.inventory-stepper strong { font-size: 19px; }
-.inventory-editor .field :is(input, select) { min-width: 0; font-size: 16px; }
-.inventory-editor .field > span, .pantry-threshold { font-size: 14px; line-height: 1.35; }
-.pantry-threshold { color: var(--ink-soft); }
-.inventory-empty strong { font-size: 17px; }
-.inventory-empty span, .inventory-empty button { font-size: 14px; }
-.inventory-empty button { min-height: 44px; }
-
-@media (max-width: 1040px) {
-  .inventory-workspace { display: block; }
-  .inventory-categories { overflow-x: auto; flex-direction: row; border-bottom: 0; margin-bottom: 14px; }
-  .inventory-categories button { min-width: max-content; border: 0; padding-inline: 14px; }
+.grocer-alert > span { flex: 1 1 180px; }
+.grocer-empty { display: grid; justify-items: center; align-content: center; gap: 12px; padding: 34px 22px; text-align: center; }
+.grocer-empty > svg { color: var(--hh-accent); }
+.grocer-empty > strong { font-size: 19px; font-weight: 650; }
+.grocer-empty p { max-width: 35ch; margin: 0; color: var(--hh-muted); font-size: 15px; }
+.grocer-paper { list-style: none; padding: 0 16px; }
+.grocer-paper > li { display: flex; align-items: center; gap: 12px; min-height: 78px; padding-block: 10px; }
+.grocer-paper > li + li { border-top: 1px solid #e8ede8; }
+.grocer-product { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.grocer-product strong { display: block; font-size: 16px; font-weight: 670; line-height: 1.24; letter-spacing: -.018em; }
+.grocer-product small { display: block; font-size: 14px; font-weight: 450; margin-top: 4px; color: var(--hh-muted); line-height: 1.3; }
+.product-mark {
+  flex: none; display: inline-grid; place-items: center; width: 48px; aspect-ratio: 1; border-radius: 15px;
+  overflow: hidden; background: var(--hh-sage); color: var(--hh-accent);
 }
-
-@media (max-width: 700px) {
-  .inventory-page__header { align-items: flex-start; flex-direction: column; }
-  .inventory-page__header h1 { font-size: 36px; }
-  .inventory-page__actions { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .inventory-page__actions .button { padding-inline: 6px; gap: 5px; }
-  .inventory-summary__item { flex-direction: column; min-height: 63px; gap: 4px; padding: 4px; }
-  .inventory-summary__item:last-child { grid-column: auto; }
-  .inventory-summary__item:nth-child(-n + 2) { border-bottom: 0; border-right: 1px solid var(--line-soft); }
-  .inventory-summary__item > span { display: none; }
-  .inventory-summary__item small { font-size: 12px; letter-spacing: -.025em; }
-  .inventory-categories button { min-height: 44px; padding-inline: 12px; }
-  .inventory-toolbar { padding-inline: 10px; gap: 6px; }
-  .inventory-grid { grid-template-columns: minmax(0, 1fr); }
-  .inventory-empty { min-height: 180px; }
+.product-mark--yellow { color: #945418; background: #fff1cd; }
+.product-mark--blue { color: #3a6681; background: #e4f0f8; }
+.product-mark--peach { color: #a44c2b; background: #ffe4d6; }
+.product-mark--lilac { color: #624f97; background: var(--hh-lilac); }
+.product-mark img { width: 100%; height: 100%; min-height: 0; min-width: 0; display: block; object-fit: contain; background: white; }
+.grocer-btn {
+  display: inline-flex; gap: 7px; align-items: center; justify-content: center;
+  min-height: 46px; min-width: 44px; padding: 10px 15px;
+  border: 1px solid var(--hh-line); background: white; color: var(--hh-forest);
+  font-size: 15px; line-height: 1.2; text-align: center; font-weight: 670; letter-spacing: -.01em;
+  border-radius: 14px; overflow-wrap: anywhere;
 }
-
-@media (max-width: 365px) {
-  .inventory-item__shop { width: 89px; padding-inline: 3px; font-size: 12px; }
-  .inventory-stepper { margin-right: 97px; }
-  .inventory-item { padding: 10px; }
-  .inventory-summary__item small { font-size: 11px; }
-  .inventory-page__actions .button { font-size: 13px; }
+.grocer-btn--primary { background: var(--hh-accent); border-color: transparent; color: white; }
+.grocer-btn--danger { background: var(--hh-danger); border-color: transparent; color: white; }
+.grocer-btn--quiet { background: transparent; border-color: transparent; padding-inline: 8px; }
+.grocer-btn:disabled, .grocer-step button:disabled { opacity: .43; }
+.grocer-btn:not(:disabled):active { transform: scale(.98); }
+.grocer-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.grocer-pair > .grocer-btn { padding-inline: 8px; }
+.grocer-step {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0;
+  border-radius: 14px; background: #f0f5f2; font-variant-numeric: tabular-nums;
+}
+.grocer-step button {
+  flex: none; min-height: 44px; width: 44px; display: grid; place-items: center;
+  background: transparent; padding: 0; border: 0; border-radius: 13px; color: var(--hh-accent);
+}
+.grocer-step strong, .grocer-step input {
+  text-align: center; min-width: 18px; color: var(--hh-ink); line-height: 1.2;
+  font-size: 17px; font-weight: 710;
+}
+.grocer-step input { appearance: textfield; border: 0; background: transparent; width: 3em; padding: 0; min-height: 44px; }
+.grocer-step input::-webkit-inner-spin-button { appearance: none; }
+.grocer-form { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.grocer-form > p { margin: 0; line-height: 1.5; }
+.grocer-form .field { min-width: 0; }
+.grocer-form .field > :is(input, select) { width: 100%; min-width: 0; }
+.grocer-form .field > span small { font-size: 13px; }
+.grocer-sheet .overlay-header > div { min-width: 0; overflow-wrap: anywhere; }
+.grocer-sheet .overlay-body { scroll-padding-bottom: 72px; }
+.grocer-footer { position: sticky; bottom: 0; background: white; padding-top: 8px; box-shadow: 0 12px white; }
+.grocer-footer > .grocer-btn { width: 100%; }
+@media (hover: hover) {
+  .grocer-btn:not(:disabled):hover, .grocer-step button:not(:disabled):hover { background: var(--hh-sage); }
+  .grocer-btn--primary:not(:disabled):hover { background: var(--hh-forest); }
+  .grocer-btn--danger:not(:disabled):hover { background: #862318; }
+}
+@media (max-width: 599px) {
+  .grocer-paper { padding-inline: 12px; border-radius: 18px; }
+  .grocer-paper > li { gap: 9px; min-height: 74px; }
+  .grocer-heading { margin-bottom: 4px; }
+  .grocer-product small { font-size: 13px; }
+  .product-mark { width: 43px; border-radius: 13px; }
+}
+@media (max-width: 374px) {
+  .grocer-hero { padding-inline: 14px 6px; grid-template-columns: minmax(0, 1fr) 36%; min-height: 100px; }
+  .grocer-hero h1 { font-size: 31px; }
+  .grocer-btn { font-size: 14px; gap: 5px; padding-inline: 10px; }
+  .grocer-paper { padding-inline: 10px; }
+  .grocer-paper > li { gap: 7px; }
+  .grocer-step { gap: 0; }
+  .product-mark { width: 38px; }
+}
+@media (max-height: 520px) {
+  .grocer-footer { position: static; }
 }

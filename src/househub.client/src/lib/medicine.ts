@@ -3,8 +3,7 @@ import type { MedicineExpiryState, MedicineItem, MedicineStatus } from '../api/t
 export type MedicineFilter = 'All' | MedicineStatus | 'ExpiringSoon' | 'Expired' | 'Review' | 'NoDate'
 
 export function needsMedicineReview(item: MedicineItem) {
-  return item.status === 'Low' || (item.status !== 'Finished'
-    && (item.expiryState === 'Expired' || item.expiryState === 'Soon'))
+  return item.status !== 'InStock' || item.expiryState === 'Expired' || item.expiryState === 'Soon'
 }
 
 export function cabinetDateSource(item: MedicineItem) {

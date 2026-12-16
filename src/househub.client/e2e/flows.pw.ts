@@ -44,7 +44,14 @@ test.beforeEach(async ({ request, household }) => {
   expect(response.ok()).toBe(true)
 })
 
-test('camera: one scan buys one of three; undo restores both quantities', async ({ household, page, request }) => {
+test('camera: one scan buys one of three; undo restores both quantities', async ({ household, page, request, browserName }) => {
+  // WebKit on Windows lacks media streams. Never fake a decoded result.
+  // The typed-EAN purchase and undo test below runs in both engines.
+  if (browserName === 'webkit') {
+    const canStream = await page.evaluate(() =>
+      typeof MediaStream !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function')
+    test.skip(!canStream, 'This WebKit build cannot stream synthetic video frames')
+  }
   // Synthetic EAN-13 0123456789012. ZXing still has to decode real video frames.
   await page.addInitScript(() => {
     const bits = '101' + '001100100100110111101010001101100010101111' + '01010'
@@ -154,18 +161,19 @@ test('cabinet: expiry, protected stock change and an explicit pharmacy-only remi
     expect(response.ok()).toBe(true)
   }
   await page.goto(origin + '/medicine')
-  await expect(page.locator('.medicine-card')).toHaveCount(3)
-  await capture(page, 'medicine')
-  await page.getByRole('button', { name: /Review/ }).first().click()
-  await expect(page.locator('.medicine-card')).toHaveCount(1)
-  await expect(page.locator('.medicine-card')).toContainText('Discard after')
-  await page.locator('.medicine-card__main').click()
-  await expect(page.getByRole('button', { name: 'Add to pharmacy list' })).toBeVisible()
-  await capture(page, 'medicine-detail')
-  await page.getByRole('button', { name: 'Finished', exact: true }).click()
+  await expect(page.getByText('Saline spray')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Unlock cabinet' }).click()
   await page.getByLabel('Parent PIN').fill(pin)
   await page.getByRole('button', { name: 'Unlock protected actions' }).click()
-  await expect(page.getByLabel('Parent PIN')).toHaveCount(0)
+  const records = page.getByRole('list', { name: 'Medicine records' }).getByRole('listitem')
+  await expect(records).toHaveCount(3)
+  await capture(page, 'medicine')
+  await page.getByRole('button', { name: /Review packs?/ }).click()
+  await expect(records).toHaveCount(1)
+  await expect(records).toContainText('Discard after')
+  await records.getByRole('button').click()
+  await expect(page.getByRole('button', { name: 'Add to pharmacy list' })).toBeVisible()
+  await capture(page, 'medicine-detail')
   await page.getByRole('button', { name: 'Finished', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Finished', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Add to pharmacy list' }).click()
@@ -190,6 +198,24 @@ async function enterBarcode(page: Page, origin: string, value = barcode) {
   await page.getByLabel('Barcode number').fill(value)
   await page.getByRole('button', { name: 'Check the list' }).click()
 }
+
+test('manual EAN: buy one, reload and undo from the basket without a camera', async ({ household, page, request }) => {
+  const { origin } = household
+  await enterBarcode(page, origin)
+  const add = page.getByRole('button', { name: 'Add 1', exact: true })
+  await expect(add).toBeVisible()
+  expect(await read(request, origin)).toEqual(fixture())
+  await capture(page, 'manual-review')
+  await add.click()
+  await expect(page.getByText(/\+1 saved/)).toContainText('2 left to buy')
+  const bought = await read(request, origin)
+  expect(bought.items[0]?.quantity).toBe(2)
+  expect(bought.shopping[0]?.quantity).toBe(2)
+  await page.reload()
+  await page.getByRole('tab', { name: /Basket/ }).click()
+  await page.getByRole('button', { name: /Undo.*Whole milk/ }).click()
+  await expect.poll(() => read(request, origin)).toEqual(fixture())
+})
 
 test('a concurrent purchase on the other phone invalidates an open review', async ({ household, page, request }) => {
   const { origin } = household

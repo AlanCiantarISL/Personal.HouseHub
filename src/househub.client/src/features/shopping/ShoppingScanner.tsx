@@ -22,6 +22,7 @@ import {
 import type { InventoryItem, InventoryPrototypeState, ShoppingItem } from '../../lib/inventory-prototype'
 import type { ScanPurchase } from '../../lib/scan-purchase'
 import { isHiddenInStore } from '../../lib/shops'
+import { ProductMark } from '../inventory/GroceryArt'
 import { QuickAddItemSheet, type QuickAddDraft } from './QuickAddItemSheet'
 
 type ScanStage = 'camera' | 'manual' | 'lookingUp' | 'review' | 'saving' | 'added' | 'undone' | 'quickAdd' | 'error' | 'changed'
@@ -68,6 +69,7 @@ export function ShoppingScanner({
   const [stage, setStage] = useState<ScanStage>('camera')
   const [attempt, setAttempt] = useState(0)
   const [manualBarcode, setManualBarcode] = useState('')
+  const [expiresOn, setExpiresOn] = useState('')
   const [activeBarcode, setActiveBarcode] = useState('')
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
@@ -105,6 +107,7 @@ export function ShoppingScanner({
   const handleBarcode = async (rawBarcode: string) => {
     const barcode = normalizeBarcode(rawBarcode)
     if (!barcode) return
+    setExpiresOn('')
     setActiveBarcode(barcode)
     setManualBarcode(barcode)
     setErrorMessage('')
@@ -161,7 +164,7 @@ export function ShoppingScanner({
     try {
       const updated = await onRecord({
         ...choice, quantity, storeId, receiptId, boughtAt: new Date().toISOString(),
-        creating: Boolean(draft), expiresOn: draft?.expiresOn,
+        creating: Boolean(draft), expiresOn: draft?.expiresOn ?? expiresOn,
       })
       if (requestId !== requestIdRef.current) return
       const receipt = updated.shopping.find((line) => line.id === receiptId && line.bought)
@@ -217,7 +220,7 @@ export function ShoppingScanner({
       open={open}
       onClose={onClose}
       title={`Scan in ${storeName}`}
-      description="Check the product, then add it to your basket and stock together."
+      description={stage === 'camera' ? 'Check the product first. Stock changes only when you confirm.' : undefined}
       className="inventory-scanner-dialog"
       keyboardAware
     >
@@ -258,11 +261,18 @@ export function ShoppingScanner({
 
         {stage === 'review' && review && (
           <section className="scan-review">
-            {review.item.photoUrl && <img src={review.item.photoUrl} alt="" />}
+            <ProductMark item={review.item} />
             <p className="eyebrow">{review.wanted ? review.wanted.quantity + ' on your list' : 'Not on your list'}</p>
             <h3>{review.item.name}</h3>
             <p>{[review.item.brand, review.item.packageSize].filter(Boolean).join(' · ')}</p>
             <p>{review.item.quantity} at home · {activeBarcode}</p>
+            <label className="field">
+              <span>Expiry <small>(optional)</small></span>
+              <input type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
+              {review.item.expiresOn && <small className="grocer-note">
+                {expiresOn && expiresOn !== review.item.expiresOn ? 'Replaces' : 'Keeps'} the saved date for this product: {review.item.expiresOn}.
+              </small>}
+            </label>
             <div className="inventory-scanner__actions">
               <Button variant="ghost" onClick={scanAgain}>Rescan</Button>
               {review.wanted && review.wanted.quantity > 1 && (
@@ -370,9 +380,9 @@ function ManualEntry({
   return (
     <form className="inventory-scanner__manual" onSubmit={submit}>
       <span className="inventory-scanner__result-mark"><Keyboard size={28} /></span>
-      <p className="eyebrow">Manual fallback</p>
+      <p className="eyebrow">Barcode</p>
       <h3>Type the number below the barcode</h3>
-      <p>This works exactly like a camera scan.</p>
+
       <label className="field">
         <span>Barcode number</span>
         <input
