@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Clock3, LockKeyhole, Search, ShieldCheck } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -14,6 +14,7 @@ import type { HouseholdSettings } from '../../api/types'
 export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const location = useLocation()
+  const reduceMotion = useReducedMotion()
   const parentMode = useParentMode()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => apiRequest<HouseholdSettings>('/api/settings'), staleTime: 60_000 })
   const homeTitle = settings.data?.homeTitle?.trim() || 'House Hub'
@@ -66,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <kbd>⌘ K</kbd>
           </button>
           <div className="topbar__actions">
-            <div className="appliance-status"><Clock3 size={17} /><span>Household data synced</span></div>
+            <HouseholdClock />
             {parentMode.active ? (
               <button className="parent-button parent-button--active" aria-label="Lock Parent Mode" onClick={() => void parentMode.lock()}>
                 <ShieldCheck size={18} /><span>Parent Mode</span><small>Tap to lock</small>
@@ -83,10 +84,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 7 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 7 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
             >
               {children}
             </motion.div>
@@ -113,6 +114,28 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </div>
+  )
+}
+
+function HouseholdClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const refresh = () => setNow(new Date())
+    const timer = window.setInterval(refresh, 15_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+
+  return (
+    <div className="appliance-status">
+      <Clock3 size={17} aria-hidden="true" />
+      <time dateTime={now.toISOString()}>
+        {now.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+      </time>
     </div>
   )
 }

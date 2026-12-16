@@ -1,0 +1,154 @@
+/* One shared list, with a choice of store-specific walking orders. */
+.trip-page .shopping-heading {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.trip-page h1, .trip-page h2 { margin: 0; }
+.trip-page h2 { font-size: 19px; letter-spacing: -.035em; }
+.trip-page h2 span { margin-left: 4px; color: var(--ink-soft); font-size: 14px; }
+.trip-total {
+  padding: 9px 13px;
+  color: var(--paper);
+  background: var(--ink);
+  font-size: 14px;
+  font-weight: 720;
+  white-space: nowrap;
+}
+
+.trip-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-areas: "compose shops" "plan shops";
+  gap: 22px 30px;
+  align-items: start;
+}
+
+.trip-compose, .trip-destinations, .trip-plan { min-width: 0; }
+.trip-compose { grid-area: compose; background: var(--paper); padding: 18px; border-top: 4px solid var(--green); }
+.trip-compose .field > span { font-size: 13px; font-weight: 720; }
+.trip-compose .field input, .trip-compose .field select { min-width: 0; min-height: 48px; }
+.trip-destinations { grid-area: shops; }
+.trip-plan { grid-area: plan; }
+.trip-destinations .shop-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 12px 0; }
+.trip-destinations .shop-choice {
+  min-height: 70px;
+  grid-template-columns: 39px minmax(0, 1fr) 15px;
+  gap: 9px;
+  border: 1px solid var(--line-soft);
+  padding: 10px;
+  box-shadow: none;
+}
+.trip-destinations .shop-choice:hover, .trip-destinations .shop-choice:focus-visible { border-color: var(--ink); }
+.trip-destinations .shop-choice__mark { width: 39px; height: 39px; border: 0; }
+.trip-destinations .shop-choice__mark--logo { padding: 2px; }
+.trip-destinations .shop-choice__body strong { font-size: 15px; overflow-wrap: anywhere; }
+.trip-destinations .shop-choice__body small { font-size: 12px; }
+.trip-hint { color: var(--ink-soft); font-size: 13px; line-height: 1.5; margin: 12px 0 0; }
+.trip-hint a { color: var(--accent-dark); font-weight: 700; text-decoration: underline; }
+
+.trip-plan ul, .trip-basket ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.trip-plan li, .trip-basket li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 44px auto 44px;
+  gap: 8px;
+  border-top: 1px solid var(--line-soft);
+  padding-block: 9px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.trip-plan li b { min-width: 16px; text-align: center; }
+.trip-plan li button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid var(--line-soft);
+  background: var(--paper);
+  cursor: pointer;
+}
+.trip-plan li button:disabled { opacity: .4; }
+.trip-plan li small, .trip-basket li small, .shopping-row__name small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.store-modes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.store-modes button { font-size: 14px; gap: 6px; padding: 4px; }
+.store-modes button span { font-size: 12px; }
+.store-bar h1 { font-size: 20px; letter-spacing: -.035em; text-align: left; }
+.store-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; font-size: 13px; }
+.store-summary progress { accent-color: var(--green); width: min(120px, 28vw); height: 9px; }
+.store-summary b { margin-left: auto; }
+.aisle-group__bar { font-size: 14px; letter-spacing: .01em; }
+.aisle-group__bar span { float: right; font-variant-numeric: tabular-nums; }
+.aisle-group__bar em { font-size: 12px; }
+.shopping-row__main { grid-template-columns: 24px minmax(0, 1fr) auto; min-height: 68px; gap: 10px; padding-right: 12px; }
+.shopping-row__name { font-size: 16px; overflow-wrap: anywhere; }
+.shopping-row__mark { border-radius: 50%; }
+.trip-quantity { color: var(--green); font-size: 17px; font-weight: 750; font-style: normal; }
+.trip-basket { background: var(--paper); margin-top: 0; }
+.trip-basket > header button { font-size: 14px; min-height: 44px; }
+.trip-basket h2 { font-size: 13px; color: var(--ink); }
+.trip-basket li { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 16px; }
+.trip-basket li:first-child { border-top: 0; }
+.trip-basket .button { min-height: 44px; font-size: 14px; }
+.trip-confirm { padding: 16px; background: var(--canvas); line-height: 1.4; font-size: 14px; }
+.trip-confirm .button { margin: 4px 8px 0 0; }
+.trip-dock {
+  position: sticky;
+  bottom: var(--status-bar-height);
+  z-index: 11;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 9px;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+}
+.trip-dock .button { min-height: 50px; font-size: 15px; padding-inline: 6px; }
+.trip-dock .button--primary, .buy-prompt__confirm { background: var(--green); color: var(--paper); border-color: var(--green); }
+.buy-prompt__stepper input, .buy-prompt__fields input { font-size: 16px; min-width: 0; }
+.buy-prompt__confirm:disabled { opacity: .5; }
+.scan-review { padding: 18px 4px 0; text-align: center; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.scan-review h3 { margin: 6px 0; font-size: 26px; letter-spacing: -.03em; }
+.scan-review p { margin: 0 0 8px; }
+.scan-review img { width: 130px; height: 130px; object-fit: contain; margin-bottom: 12px; }
+.scan-review .inventory-scanner__actions, .scan-success .inventory-scanner__actions {
+  display: flex; flex-wrap: wrap; justify-content: center; margin-top: 20px; gap: 8px;
+}
+.scan-review .button, .scan-success .button { min-height: 48px; padding-inline: 12px; font-size: 14px; }
+.inventory-scanner-dialog .overlay-header p:last-child, .inventory-scanner .quick-add p { font-size: 13px; }
+.scan-success { padding-inline: 2px; }
+.scan-success h3 { font-size: 23px; }
+.scan-success p { font-size: 16px; line-height: 1.5; color: var(--ink); }
+.scan-success .button { padding-inline: 10px; white-space: nowrap; flex: 1 1 auto; }
+.scan-success .inventory-scanner__actions { width: 100%; }
+.shopping-save-error { padding: 12px; color: var(--accent-dark); background: var(--paper); font-size: 14px; }
+
+@media (max-width: 1080px) {
+  .trip-dock { bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 760px) {
+  .trip-page .shopping-heading { margin-bottom: 12px; }
+  .trip-start { grid-template-columns: minmax(0, 1fr); grid-template-areas: "compose" "shops" "plan"; gap: 14px; }
+  .trip-compose { padding: 12px; }
+  .trip-dock { margin-inline: -14px; }
+  .trip-destinations .shop-choice { min-height: 58px; padding: 8px; grid-template-columns: 34px minmax(0, 1fr) 14px; gap: 6px; }
+  .trip-destinations .shop-choice__mark { width: 34px; height: 34px; }
+  .trip-destinations .shop-choice__body strong { font-size: 14px; }
+  .trip-destinations .shop-choice__body small { margin-top: 2px; }
+}
+
+@media (max-width: 365px) {
+  .trip-destinations .shop-choice { grid-template-columns: 30px minmax(0, 1fr); }
+  .trip-destinations .shop-choice > svg { display: none; }
+  .trip-total { font-size: 12px; padding-inline: 8px; }
+  .store-modes button { font-size: 12px; }
+  .scan-success .button:last-child { flex-basis: 100%; }
+}

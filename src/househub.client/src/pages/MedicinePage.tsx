@@ -14,13 +14,13 @@ import {
   LockKeyhole,
   MapPin,
   PackageCheck,
+  ClipboardCheck,
   Paperclip,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
-  ShoppingBasket,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -39,18 +39,24 @@ import { Button } from '../components/ui/Button'
 import { useParentMode } from '../features/parent-mode/ParentModeContext'
 import {
   filterMedicines,
+  cabinetDateSource,
+  needsMedicineReview,
   getMedicineExpiryLabel,
   getMedicineStatusLabel,
   toNullableText,
   type MedicineFilter,
 } from '../lib/medicine'
+import { PharmacyReminder } from '../features/medicine/PharmacyReminder'
+import '../styles/cabinet.css'
 
 const statusFilters: { value: MedicineFilter; label: string }[] = [
   { value: 'All', label: 'All' },
+  { value: 'Review', label: 'Needs review' },
+  { value: 'NoDate', label: 'No date' },
   { value: 'InStock', label: 'In stock' },
   { value: 'Low', label: 'Low' },
   { value: 'Finished', label: 'Finished' },
-  { value: 'ExpiringSoon', label: 'Expiring soon' },
+  { value: 'ExpiringSoon', label: 'Due soon' },
   { value: 'Expired', label: 'Expired' },
 ]
 
@@ -72,6 +78,7 @@ export function MedicinePage() {
 
   const medicines = useQuery({
     queryKey: ['medicines'],
+    refetchInterval: 60_000,
     queryFn: () => apiRequest<MedicineCatalogSnapshot>('/api/medicines'),
   })
 
@@ -81,8 +88,12 @@ export function MedicinePage() {
     return [...items].sort((a, b) => {
       if (sort === 'name-asc') return a.name.localeCompare(b.name)
       if (sort === 'updated-desc') return b.updatedAtUtc.localeCompare(a.updatedAtUtc)
-      const aExpiry = a.effectiveExpiryDate ?? '9999-12-31'
-      const bExpiry = b.effectiveExpiryDate ?? '9999-12-31'
+      // Undated packets never outrank a recorded expiry, even in descending order.
+      if (!a.effectiveExpiryDate || !b.effectiveExpiryDate) {
+        return Number(!a.effectiveExpiryDate) - Number(!b.effectiveExpiryDate) || a.name.localeCompare(b.name)
+      }
+      const aExpiry = a.effectiveExpiryDate
+      const bExpiry = b.effectiveExpiryDate
       return sort === 'expiry-desc' ? bExpiry.localeCompare(aExpiry) : aExpiry.localeCompare(bExpiry)
     })
   }, [filter, medicines.data?.items, recipient, search, showHidden, sort])
@@ -110,7 +121,6 @@ export function MedicinePage() {
         <div>
           <p className="eyebrow">Medicine cabinet</p>
           <h1>Medicines<span className="heading-dot">.</span></h1>
-          <p>See what you have, recognise the exact bottle, and keep the doctor's instructions with it.</p>
         </div>
         <Button icon={<Plus size={19} />} onClick={() => openEditor(null)}>Add medicine</Button>
       </header>
@@ -126,16 +136,17 @@ export function MedicinePage() {
         />
       ) : (
         <>
-          <MedicineSummaryStrip snapshot={medicines.data} active={filter} onSelect={setFilter} />
+          <MedicineSummaryStrip snapshot={medicines.data} showHidden={showHidden} active={filter} onSelect={setFilter} />
 
           <section className="medicine-toolbar" aria-label="Filter medicines">
             <label className="medicine-search">
               <span className="sr-only">Search medicines</span>
               <Search size={19} />
               <input
+                type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name, type, location or barcode"
+                placeholder="Name, strength, shelf or barcode"
               />
             </label>
             <label className="medicine-filter-select">
@@ -144,21 +155,21 @@ export function MedicinePage() {
                 {statusFilters.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
               </select>
             </label>
-            <button
+            {(medicines.data.hiddenCount > 0 || showHidden) && <button
               type="button"
               className={`medicine-history-toggle ${showHidden ? 'is-active' : ''}`}
               onClick={() => setShowHidden((current) => !current)}
               aria-pressed={showHidden}
             >
               {showHidden ? 'Hide history' : `Show history${medicines.data.hiddenCount ? ` (${medicines.data.hiddenCount})` : ''}`}
-            </button>
+            </button>}
             <label className="medicine-filter-select">
               <span>Order</span>
               <select value={sort} onChange={(event) => setSort(event.target.value as MedicineSort)}>
-                <option value="expiry-asc">Expiry (soonest first)</option>
-                <option value="expiry-desc">Expiry (latest first)</option>
+                <option value="expiry-asc">Soonest expiry</option>
+                <option value="expiry-desc">Latest expiry</option>
                 <option value="name-asc">Name (A–Z)</option>
-                <option value="updated-desc">Recently updated</option>
+                <option value="updated-desc">Last edited</option>
               </select>
             </label>
           </section>
@@ -174,6 +185,15 @@ export function MedicinePage() {
             </div>
           )}
 
+          {medicines.data.items.length > 0 && (
+            <div className="cabinet-results" role="status">
+              <span>{visibleItems.length} shown{filter === 'Review' && ' · Low stock or a date within 30 days, including expired packs'}</span>
+              {(filter !== 'All' || search || recipient) && (
+                <button type="button" onClick={() => { setSearch(''); setRecipient(''); setFilter('All') }}>Clear filters</button>
+              )}
+            </div>
+          )}
+
           {medicines.data.items.length === 0 ? (
             <MedicinePageState
               icon={<HeartPulse size={29} />}
@@ -184,9 +204,12 @@ export function MedicinePage() {
           ) : visibleItems.length === 0 ? (
             <MedicinePageState
               icon={<Search size={28} />}
-              title={medicines.data.hiddenCount > 0 && !showHidden ? 'Only hidden records remain' : 'No medicines match'}
-              message={medicines.data.hiddenCount > 0 && !showHidden ? 'Show history to review medicines you have used up or discarded.' : 'Try a different search, recipient or availability filter.'}
-              action={<Button variant="secondary" onClick={() => { setSearch(''); setRecipient(''); setFilter('All') }}>Clear filters</Button>}
+              title={medicines.data.hiddenCount === medicines.data.items.length && !showHidden ? 'Only hidden records remain' : 'No medicines match'}
+              message={medicines.data.hiddenCount === medicines.data.items.length && !showHidden ? 'Show history to review medicines you have used up or discarded.' : 'Try a different search, recipient or availability filter.'}
+              action={<Button variant="secondary" onClick={() => {
+                setSearch(''); setRecipient(''); setFilter('All')
+                if (medicines.data.hiddenCount === medicines.data.items.length) setShowHidden(true)
+              }}>{medicines.data.hiddenCount === medicines.data.items.length ? 'Show history' : 'Show all'}</Button>}
             />
           ) : (
             <section className="medicine-grid" aria-label={`${visibleItems.length} medicines`}>
@@ -223,19 +246,23 @@ export function MedicinePage() {
 
 function MedicineSummaryStrip({
   snapshot,
+  showHidden,
   active,
   onSelect,
 }: {
   snapshot: MedicineCatalogSnapshot
+  showHidden: boolean
   active: MedicineFilter
   onSelect: (filter: MedicineFilter) => void
 }) {
+  const cabinet = snapshot.items.filter((item) => showHidden || !item.isHidden)
   const summary = [
-    { filter: 'InStock' as const, label: 'In stock', value: snapshot.inStockCount, icon: PackageCheck },
-    { filter: 'Low' as const, label: 'Running low', value: snapshot.lowCount, icon: TriangleAlert },
-    { filter: 'Finished' as const, label: 'Finished', value: snapshot.finishedCount, icon: CircleOff },
-    { filter: 'ExpiringSoon' as const, label: 'Expiring soon', value: snapshot.expiringSoonCount, icon: CalendarClock },
-    { filter: 'Expired' as const, label: 'Expired', value: snapshot.expiredCount, icon: ShieldAlert },
+    { filter: 'Review' as const, label: 'Review', value: cabinet.filter(needsMedicineReview).length, icon: ClipboardCheck },
+    { filter: 'InStock' as const, label: 'In stock', value: cabinet.filter((item) => item.status === 'InStock').length, icon: PackageCheck },
+    { filter: 'Low' as const, label: 'Running low', value: cabinet.filter((item) => item.status === 'Low').length, icon: TriangleAlert },
+    { filter: 'Finished' as const, label: 'Finished', value: cabinet.filter((item) => item.status === 'Finished').length, icon: CircleOff },
+    { filter: 'ExpiringSoon' as const, label: 'Expiring soon', value: cabinet.filter((item) => item.status !== 'Finished' && item.expiryState === 'Soon').length, icon: CalendarClock },
+    { filter: 'Expired' as const, label: 'Expired', value: cabinet.filter((item) => item.status !== 'Finished' && item.expiryState === 'Expired').length, icon: ShieldAlert },
   ]
 
   return (
@@ -280,11 +307,16 @@ function MedicineCard({
         <MedicinePhoto item={item} />
         <span className="medicine-card__content">
           <span className="medicine-card__topline">
+            {item.isHidden && <span className="cabinet-hidden">History</span>}
             <span className={`medicine-status medicine-status--${item.status.toLocaleLowerCase()}`}>{getMedicineStatusLabel(item.status)}</span>
             {expiryLabel && <span className={`medicine-expiry medicine-expiry--${item.expiryState.toLocaleLowerCase()}`}>{expiryLabel}</span>}
           </span>
           <strong className="medicine-card__name">{item.name}</strong>
-          {item.strengthOrForm && <span className="medicine-card__form">{item.strengthOrForm}</span>}
+          <span className="medicine-card__form">{item.strengthOrForm || 'Strength / form not recorded'}</span>
+          <span className="cabinet-date">
+            <CalendarClock size={15} />
+            {cabinetDateSource(item)}{item.effectiveExpiryDate && ' · ' + formatDate(item.effectiveExpiryDate)}
+          </span>
           <span className="medicine-card__facts">
             <span><UserRound size={14} /> {getMedicineRecipientLabel(item)}</span>
             {item.storageLocation && <span><MapPin size={14} /> {item.storageLocation}</span>}
@@ -303,7 +335,7 @@ function MedicinePhoto({ item, large = false }: { item: MedicineItem; large?: bo
     <span className={`medicine-photo ${large ? 'medicine-photo--large' : ''}`}>
       {item.photoUrl
         ? <img src={item.photoUrl} alt={`${item.name} packaging`} />
-        : <span><HeartPulse size={large ? 38 : 28} /><small>No photo</small></span>}
+        : <span aria-hidden="true"><HeartPulse size={large ? 38 : 28} /></span>}
     </span>
   )
 }
@@ -324,8 +356,21 @@ function MedicineDetailsDialog({
   const queryClient = useQueryClient()
   const detail = useQuery({
     queryKey: ['medicines', id],
+    refetchInterval: 60_000,
     queryFn: () => apiRequest<MedicineItem>(`/api/medicines/${id}`),
     enabled: Boolean(id),
+  })
+  const statusChange = useMutation({
+    mutationFn: (status: MedicineStatus) => apiRequest<MedicineItem>(`/api/medicines/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+      parentModeToken: parentMode.token,
+    }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['medicines', updated.id], updated)
+      void queryClient.invalidateQueries({ queryKey: ['medicines'], exact: true })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
   const item = detail.data ?? fallback
   if (!id || !item) return null
@@ -350,28 +395,48 @@ function MedicineDetailsDialog({
     }
   }
 
-  const addToPharmacyList = () => {
-    showToast('Pharmacy shopping list integration is pending.', 'info', <ShoppingBasket size={18} />)
+  const updateStock = (status: MedicineStatus) => {
+    if (!parentMode.active) {
+      parentMode.openUnlock()
+      return
+    }
+    statusChange.mutate(status)
   }
 
   const expiryLabel = getMedicineExpiryLabel(item.expiryState, item.daysUntilExpiry)
   return (
     <Dialog open onClose={onClose} title={item.name} description={item.strengthOrForm ?? undefined} className="medicine-detail-dialog">
       <div className="medicine-detail">
-        <MedicinePhoto item={item} large />
+        {item.photoUrl && <MedicinePhoto item={item} large />}
         <div className="medicine-detail__summary">
           <div className="medicine-detail__badges">
             <span className={`medicine-status medicine-status--${item.status.toLocaleLowerCase()}`}>{getMedicineStatusLabel(item.status)}</span>
             {expiryLabel && <span className={`medicine-expiry medicine-expiry--${item.expiryState.toLocaleLowerCase()}`}>{expiryLabel}</span>}
           </div>
+          <p className="cabinet-detail-date">{cabinetDateSource(item)}
+            {item.effectiveExpiryDate && <strong>{formatDate(item.effectiveExpiryDate)}</strong>}
+          </p>
           <dl className="medicine-detail__facts">
             <MedicineFact label="For" value={getMedicineRecipientLabel(item)} />
             <MedicineFact label="Reason" value={item.reason ?? extractLegacyReason(item.prescribedFor ?? '')} />
             <MedicineFact label="Stored" value={item.storageLocation} />
             <MedicineFact label="Category" value={item.category} />
-            <MedicineFact label="Effective expiry" value={formatDate(item.effectiveExpiryDate)} />
           </dl>
         </div>
+        {!item.isHidden && (
+          <section className="cabinet-controls">
+            <div className="cabinet-stock" role="group" aria-label="Update stock">
+              {(['InStock', 'Low', 'Finished'] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={item.status === value}
+                  disabled={statusChange.isPending || item.status === value}
+                  onClick={() => updateStock(value)}>{getMedicineStatusLabel(value)}</button>
+              ))}
+            </div>
+            {statusChange.isError && <p role="alert">Could not update stock. Check Parent Mode and try again.</p>}
+            {statusChange.isPending && <p role="status">Saving stock…</p>}
+            <PharmacyReminder key={item.id} item={item} />
+          </section>
+        )}
         {(item.dosage || item.doctorInstructions) && (
           <section className="medicine-instructions">
             <div><HeartPulse size={19} /><strong>Recorded instructions</strong></div>
@@ -396,7 +461,6 @@ function MedicineDetailsDialog({
           <div className="medicine-detail__actions">
             <Button variant="ghost" icon={<CircleOff size={16} />} onClick={() => void hide()}>{item.isHidden ? 'Restore' : 'Hide'}</Button>
             <Button variant="secondary" icon={<Pencil size={16} />} onClick={() => onEdit(item)}>Edit record</Button>
-            <Button variant="ghost" icon={<ShoppingBasket size={16} />} onClick={addToPharmacyList}>Add to pharmacy list</Button>
           </div>
         </div>
       </div>
@@ -641,6 +705,8 @@ function MedicineEditor({ item, onClose }: { item: MedicineItem | null; onClose:
               <label className="field"><span>Name *</span><input autoFocus value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Name on the bottle or packet" /></label>
               <label className="field medicine-editor__expiry-field"><span>Pack expiry</span><input type="date" value={form.manufacturerExpiryDate} onChange={(event) => update('manufacturerExpiryDate', event.target.value)} /></label>
             </div>
+            <label className="field"><span>Strength or form</span><input value={form.strengthOrForm} onChange={(event) => update('strengthOrForm', event.target.value)} placeholder="As printed on the packet" /></label>
+            <label className="field"><span>Storage location</span><input value={form.storageLocation} onChange={(event) => update('storageLocation', event.target.value)} placeholder="For example: fridge, top shelf" /></label>
             <fieldset className="medicine-recipient-picker">
               <legend>For</legend>
               <div>
@@ -664,7 +730,9 @@ function MedicineEditor({ item, onClose }: { item: MedicineItem | null; onClose:
             </fieldset>
           </div>
 
-          <section className="medicine-prescription-editor">
+          <details className="medicine-editor__optional" open={Boolean(item?.prescriptionDocumentUrl)}>
+            <summary>Prescription photo or PDF</summary>
+            <section className="medicine-prescription-editor">
             <span><Paperclip size={24} /></span>
             <div>
               <h3>Prescription paper</h3>
@@ -682,13 +750,8 @@ function MedicineEditor({ item, onClose }: { item: MedicineItem | null; onClose:
                 {(prescriptionFile || item?.prescriptionDocumentUrl) && !removePrescription && <button type="button" className="medicine-photo-editor__remove" onClick={clearPrescription}><Trash2 size={14} /> Remove</button>}
               </div>
             </div>
-          </section>
-
-          <div className="medicine-editor__section medicine-editor__identification">
-            <h3>Identify and store it</h3>
-            <label className="field"><span>Strength or form</span><input value={form.strengthOrForm} onChange={(event) => update('strengthOrForm', event.target.value)} placeholder="For example: 120 mg / 5 ml syrup" /></label>
-            <label className="field"><span>Storage location</span><input value={form.storageLocation} onChange={(event) => update('storageLocation', event.target.value)} placeholder="For example: fridge, top shelf" /></label>
-          </div>
+            </section>
+          </details>
 
           <details className="medicine-editor__optional" open={Boolean(item?.doctorInstructions || item?.dosage || item?.openedDate || item?.discardAfterDate || item?.barcode)}>
             <summary>Prescription, dates and other details</summary>
@@ -701,7 +764,7 @@ function MedicineEditor({ item, onClose }: { item: MedicineItem | null; onClose:
                 <label className="field"><span>Discard after</span><input type="date" value={form.discardAfterDate} onChange={(event) => update('discardAfterDate', event.target.value)} /></label>
               </div>
               <label className="field"><span>Category</span><input value={form.category} onChange={(event) => update('category', event.target.value)} placeholder="Optional grouping" /></label>
-              <label className="field"><span>Barcode</span><input inputMode="numeric" value={form.barcode} onChange={(event) => update('barcode', event.target.value)} placeholder="Scan support can use this later" /></label>
+              <label className="field"><span>Barcode</span><input inputMode="numeric" value={form.barcode} onChange={(event) => update('barcode', event.target.value)} placeholder="Number on the pack" /></label>
             </div>
           </details>
 

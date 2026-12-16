@@ -35,18 +35,15 @@ import { ShoppingScanner } from '../features/shopping/ShoppingScanner'
 import { InventoryShoppingAdd } from '../features/shopping/InventoryShoppingAdd'
 import { PageMenu } from '../components/layout/PageMenu'
 import { addShoppingProduct, type ShoppingProductDraft } from '../lib/shopping-add'
-import type { QuickAddDraft } from '../features/shopping/QuickAddItemSheet'
+import { recordBasketPurchase, recordScan } from '../lib/scan-purchase'
 import {
   getInventoryCategories,
   upsertShoppingItem,
-  type InventoryItem,
   type InventoryPrototypeState,
   type ShoppingItem,
 } from '../lib/inventory-prototype'
 import {
-  addScannedItemAsBought,
   applyAutoRestock,
-  applyPurchase,
   buildStoreCatalogueView,
   buildStoreShoppingView,
   clearCrossedOff,
@@ -65,7 +62,7 @@ import {
   getStoreLogo,
   normalizeInventoryPlacements,
   listShopDestinations,
-  listShopGroups,
+  listShopTargets,
   otherAisleId,
   readPlacement,
   resolveShops,
@@ -82,6 +79,9 @@ import {
 import { useSharedHouseholdState } from '../lib/use-shared-household-state'
 import { applySharedStateUpdate, type SharedStateUpdate } from '../lib/shared-household-state'
 import '../styles/shopping-page.css'
+import '../styles/trip.css'
+
+type AddProduct = (draft: ShoppingProductDraft) => Promise<boolean>
 
 const emptyInventory = (): InventoryPrototypeState => ({ items: [], shopping: [] })
 
@@ -93,6 +93,7 @@ const groupIcons: Record<string, LucideIcon> = {
 }
 
 export function ShoppingPage() {
+  const { showToast } = useToast()
   const params = useParams<{ groupId?: string; destinationId?: string }>()
   const shops = useSharedHouseholdState<ShopsState>('shops', createShopsSeed)
   const inventory = useSharedHouseholdState<InventoryPrototypeState>('inventory', emptyInventory)
@@ -115,20 +116,47 @@ export function ShoppingPage() {
     )
   }
 
-  if (inventory.error) {
+  if (inventory.error || shops.error) {
     return (
       <div className="page shopping-page">
         <ShoppingMessage
           title="The shopping list could not be loaded"
           message="House Hub could not reach the shared household list. Nothing has been replaced with sample data."
-          onRetry={() => void inventory.refresh()}
+          onRetry={() => void Promise.all([inventory.refresh(), shops.refresh()])}
         />
       </div>
     )
   }
 
+  const addProduct = async (draft: ShoppingProductDraft, target?: ShopTarget) => {
+    let changed = false
+    try {
+      await inventory.saveValue((current) => {
+        const updated = addShoppingProduct(current, draft, target)
+        changed = updated !== current
+        return updated
+      })
+      if (changed) showToast(draft.name + ' added to shopping.', 'success')
+      return changed
+    } catch {
+      return false
+    }
+  }
+
   if (!params.groupId) {
-    return <GroupPicker shops={resolved} inventory={placedInventory} onAdd={(draft) => inventory.setValue((current) => addShoppingProduct(current, draft))} saveError={inventory.saveError} />
+    return (
+      <GroupPicker
+        shops={resolved}
+        inventory={placedInventory}
+        onAdd={addProduct}
+        saveError={inventory.saveError}
+        onAdjust={(id, delta) => inventory.setValue((current) => ({
+          ...current,
+          shopping: current.shopping.map((line) => line.id === id && !line.checked
+            ? { ...line, quantity: Math.max(1, line.quantity + delta) } : line),
+        }))}
+      />
+    )
   }
 
   const group = resolved.groups.find((candidate) => candidate.id === params.groupId)
@@ -143,9 +171,12 @@ export function ShoppingPage() {
 
   return (
     <StoreList
+      key={target.storeId}
       target={target}
       state={placedInventory}
       inventory={inventory}
+      layoutError={shops.saveError}
+      addProduct={(draft) => addProduct(draft, target)}
       onPlace={(itemId, aisleId) => {
         inventory.setValue((current) => ({
           ...current,
@@ -156,7 +187,7 @@ export function ShoppingPage() {
       }}
       onAddSection={(name) => {
         // Persist the resolved layout, so a derived PAMA is kept the first time it is edited.
-        shops.setValue(() => updateShopAisles(resolved, target.storeId, (aisles) =>
+        shops.setValue((current) => updateShopAisles(resolveShops(current, inventory.value), target.storeId, (aisles) =>
           addAisleSection(aisles, target.storeId, name)))
       }}
     />
@@ -168,64 +199,85 @@ function GroupPicker({
   inventory,
   onAdd,
   saveError,
+  onAdjust,
 }: {
   shops: ShopsState
   inventory: InventoryPrototypeState
-  onAdd: (draft: ShoppingProductDraft) => void
+  onAdd: AddProduct
   saveError: Error | null
+  onAdjust: (id: string, delta: number) => void
 }) {
-  const groups = listShopGroups(shops)
-  const openCount = inventory.shopping.filter((item) => !item.checked).length
+  const targets = listShopTargets(shops)
+  const open = inventory.shopping.filter((line) => !line.checked)
+  const common = open.filter((line) => !line.createdAtGroupId)
+  const icons = new Map(shops.groups.map((group) => [group.id, groupIcons[group.icon] ?? Store]))
 
   return (
-    <div className="page shopping-page">
+    <div className="page shopping-page trip-page">
       <header className="page-heading shopping-heading">
         <div>
-          <p className="eyebrow">Shopping</p>
-          <h1>Where are we shopping today?<span className="heading-dot">.</span></h1>
-          <p>
-            {openCount === 0
-              ? 'Nothing is on the list right now.'
-              : `${openCount} ${openCount === 1 ? 'item' : 'items'} to buy across the household list.`}
-          </p>
+          <p className="eyebrow">Shared household list</p>
+          <h1>Shopping<span className="heading-dot">.</span></h1>
         </div>
+        <span className="trip-total">{open.length} {open.length === 1 ? 'item' : 'items'}</span>
       </header>
 
-      <section className="shopping-home-add" aria-label="Add to shopping">
-        <InventoryShoppingAdd items={inventory.items} categories={getInventoryCategories(inventory)} onAdd={onAdd} />
-      </section>
-      {saveError && <p role="alert">Changes could not be saved. Check your connection and add the item again.</p>}
+      {saveError && <p className="shopping-save-error" role="alert">Could not confirm your changes. Check the list before trying again.</p>}
+      <div className="trip-start">
+        <section className="trip-compose" aria-label="Add to shopping">
+          <InventoryShoppingAdd items={inventory.items} categories={getInventoryCategories(inventory)} onAdd={onAdd} />
+        </section>
 
-      {groups.length === 0 ? (
-        <ShoppingMessage
-          title="No shops are set up yet"
-          message="Add the places you shop in Settings, then they will appear here."
-        />
-      ) : (
-        <nav className="shop-choices" aria-label="Shopping destinations">
-          {groups.map((group) => {
-            const destinations = listShopDestinations(group)
-            return (
-              <Link className="shop-choice" key={group.id} to={`/shopping/${group.id}`}>
-                <ShopMark storeId={group.id} icon={groupIcons[group.icon] ?? Store} />
-                <span className="shop-choice__body">
-                  <strong>{group.name}</strong>
-                  <small>
-                    {destinations.length > 0
-                      ? destinations.map((destination) => destination.name).join(' · ')
-                      : 'Open the list'}
-                  </small>
-                </span>
-                <ChevronRight size={20} aria-hidden="true" />
-              </Link>
-            )
-          })}
-        </nav>
-      )}
+        <section className="trip-destinations">
+          <h2>Start shopping</h2>
+          {targets.length === 0 ? (
+            <ShoppingMessage title="No shops yet" message="Add the places you shop in Settings." />
+          ) : (
+            <nav className="shop-choices" aria-label="Shopping destinations">
+              {targets.map((target) => {
+                const view = buildStoreShoppingView(inventory, target)
+                const specific = view.wanted.find((group) => group.aisleId === 'dedicated')
+                const path = target.groupId === target.storeId
+                  ? '/shopping/' + target.groupId : '/shopping/' + target.groupId + '/' + target.storeId
+                return (
+                  <Link className="shop-choice" key={path} to={path}>
+                    <ShopMark storeId={target.storeId} icon={icons.get(target.groupId) ?? Store} />
+                    <span className="shop-choice__body">
+                      <strong>{target.name}</strong>
+                      <small>{usesAisles(target)
+                        ? view.wantedCount + (view.wantedCount === 1 ? ' item' : ' items')
+                        : specific ? specific.lines.length + ' just here' : 'Shared list'}</small>
+                    </span>
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </Link>
+                )
+              })}
+            </nav>
+          )}
+          <p className="trip-hint">The same list, sorted by each shop’s aisles. Set your walking order in <Link to="/settings">Settings</Link>.</p>
+        </section>
 
-      <p className="shopping-footnote">
-        The list itself is shared. Adding something from Inventory puts it here, whichever shop you end up in.
-      </p>
+        <section className="trip-plan">
+          <h2>On the list <span>({common.length})</span></h2>
+          {!common.length && <p className="trip-hint">Add an item above or send it here from Inventory.</p>}
+          <ul>
+            {common.map((line) => {
+              const source = inventory.items.find((item) => item.id === line.sourceItemId)
+              return (
+                <li key={line.id}>
+                  <span><strong>{line.name}</strong>
+                    {source && <small>{[source.brand, source.packageSize, source.quantity + ' at home'].filter(Boolean).join(' · ')}</small>}
+                  </span>
+                  <button type="button" disabled={line.quantity <= 1} aria-label={'One fewer ' + line.name} onClick={() => onAdjust(line.id, -1)}><Minus size={16} /></button>
+                  <b>{line.quantity}</b>
+                  <button type="button" aria-label={'One more ' + line.name} onClick={() => onAdjust(line.id, 1)}><Plus size={16} /></button>
+                </li>
+              )
+            })}
+          </ul>
+          {common.length < open.length && <p className="trip-hint">Open the relevant shop for {open.length - common.length} shop-specific entries.</p>}
+        </section>
+      </div>
     </div>
   )
 }
@@ -295,6 +347,8 @@ function StoreList({
   target,
   state,
   inventory,
+  layoutError,
+  addProduct,
   onPlace,
   onAddSection,
 }: {
@@ -302,6 +356,8 @@ function StoreList({
   /** Read model, with legacy aisle numbers already projected onto placements. */
   state: InventoryPrototypeState
   inventory: ReturnType<typeof useSharedHouseholdState<InventoryPrototypeState>>
+  layoutError: Error | null
+  addProduct: AddProduct
   onPlace: (itemId: string, aisleId: string | undefined) => void
   onAddSection: (name: string) => void
 }) {
@@ -310,25 +366,28 @@ function StoreList({
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [mode, setMode] = useState<'list' | 'browse'>('list')
+  const [mode, setMode] = useState<'list' | 'browse' | 'basket'>('list')
+  const [finishing, setFinishing] = useState<Set<string> | null>(null)
   // Pharmacy and Homemate are plain lists: there are no aisles to walk and nothing to browse.
   const canBrowse = usesAisles(target)
   const [browseQuery, setBrowseQuery] = useState('')
-  const [buying, setBuying] = useState<{ lineId: string; quantity: string; expiresOn: string } | null>(null)
+  const [buying, setBuying] = useState<BuyingDraft | null>(null)
   const categories = useMemo(() => getInventoryCategories(state), [state])
   const catalogue = useMemo(
     () => buildStoreCatalogueView(state, target, browseQuery),
     [browseQuery, state, target],
   )
 
-  // The store screen takes over the phone: the shell's search bar, status bar and mobile nav are
-  // all noise in a shop, and the back chevron is the only navigation actually needed.
+  // Keep the all-pages menu available in the slim shopping header.
   useEffect(() => {
     document.body.classList.add('shopping-immersive')
     return () => document.body.classList.remove('shopping-immersive')
   }, [])
 
   const view = useMemo(() => buildStoreShoppingView(state, target), [state, target])
+  const boughtUnits = view.crossedOff.reduce((sum, line) => sum + (line.item.bought?.quantity ?? line.item.quantity), 0)
+  const totalUnits = boughtUnits + view.wanted.reduce((sum, group) =>
+    sum + group.lines.reduce((count, line) => count + line.item.quantity, 0), 0)
   const editing = useMemo<ShoppingLine | null>(() => {
     if (!editingItemId) return null
     const item = state.shopping.find((candidate) => candidate.id === editingItemId)
@@ -342,15 +401,9 @@ function StoreList({
       ...(source ? { source } : {}),
     }
   }, [editingItemId, state.items, state.shopping])
-  const buyingLine = useMemo(
-    () => buying
-      ? view.wanted.flatMap((group) => group.lines).find((line) => line.item.id === buying.lineId)
-      : undefined,
-    [buying, view.wanted],
-  )
+  const buyingLine = buying?.line
 
-  // Every write goes through the warn-level check, so un-crossing something that drops stock
-  // back under its threshold puts it straight back on the list.
+  // Undo restores its own list entry; it must not trigger another automatic restock.
   const setInventory = (update: SharedStateUpdate<InventoryPrototypeState>) => {
     inventory.setValue((current) => applyAutoRestock(current, applySharedStateUpdate(current, update)))
   }
@@ -362,7 +415,7 @@ function StoreList({
   const toggle = (line: ShoppingLine) => {
     // Un-crossing takes the stock back out again, so it is always safe to tap twice.
     if (line.item.checked) {
-      setInventory((current) => reversePurchase(current, line.item.id))
+      inventory.setValue((current) => reversePurchase(current, line.item.id))
       return
     }
     // A free-text one-off has no product to stock, so there is nothing to confirm.
@@ -371,22 +424,58 @@ function StoreList({
       updateShopping((shopping) => setShoppingLineChecked(shopping, line.item.id, true))
       return
     }
-    setBuying({ lineId: line.item.id, quantity: String(line.item.quantity), expiresOn: '' })
+    setBuying({ line, quantity: String(line.item.quantity), expiresOn: '' })
   }
 
-  const confirmPurchase = () => {
-    if (!buying) return
-    const quantity = Math.max(0, Math.trunc(Number(buying.quantity) || 0))
-    navigator.vibrate?.(35)
-    setInventory((current) => applyPurchase(current, buying.lineId, {
+  const confirmPurchase = async () => {
+    if (!buying?.line.source || inventory.saving) return
+    const quantity = Number(buying.quantity)
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) return
+    const purchase = {
+      item: buying.line.source,
+      wanted: buying.line.item,
+      storeId: target.storeId,
+      receiptId: crypto.randomUUID(),
+      boughtAt: new Date().toISOString(),
       quantity,
-      ...(buying.expiresOn ? { expiresOn: buying.expiresOn } : {}),
-    }))
+      expiresOn: buying.expiresOn,
+    }
     setBuying(null)
+    try {
+      const updated = await inventory.saveValue((current) => recordBasketPurchase(current, purchase))
+      if (updated.shopping.some((line) => line.id === purchase.receiptId && line.bought)) {
+        navigator.vibrate?.(35)
+      } else {
+        showToast('Stock or list changed. Check the latest quantity.', 'error')
+      }
+    } catch {
+      // The list shows the save error and rolls back until a new server read.
+    }
   }
 
-  const addProduct = (draft: ShoppingProductDraft) => {
-    setInventory((current) => addShoppingProduct(current, draft, target))
+  const undoPurchase = async (receiptId: string) => {
+    let reversed = false
+    await inventory.saveValue((current) => {
+      const updated = reversePurchase(current, receiptId)
+      reversed = updated !== current
+      return updated
+    })
+    return reversed
+  }
+
+  const finishTrip = async () => {
+    if (!finishing) return
+    try {
+      await inventory.saveValue((current) => ({
+        ...current,
+        shopping: clearCrossedOff(current.shopping, finishing),
+      }))
+      setFinishing(null)
+      setMode('list')
+      showToast('Trip finished. Your stock is up to date.', 'success')
+    } catch {
+      setFinishing(null)
+    }
   }
 
   return (
@@ -396,7 +485,7 @@ function StoreList({
           type="button"
           className="store-bar__back"
           aria-label="Back to shops"
-          onClick={() => navigate(target.groupId === target.storeId ? '/shopping' : `/shopping/${target.groupId}`)}
+          onClick={() => navigate('/shopping')}
         >
           <ChevronLeft size={22} />
         </button>
@@ -418,9 +507,18 @@ function StoreList({
           role="tab"
           aria-selected={mode === 'list'}
           className={mode === 'list' ? 'is-active' : ''}
-          onClick={() => setMode('list')}
+          onClick={() => { setFinishing(null); setMode('list') }}
         >
-          To buy<span>{view.wantedCount}</span>
+          To buy<span>{totalUnits - boughtUnits}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'basket'}
+          className={mode === 'basket' ? 'is-active' : ''}
+          onClick={() => setMode('basket')}
+        >
+          Basket<span>{boughtUnits}</span>
         </button>
         {canBrowse && (
           <button
@@ -428,26 +526,70 @@ function StoreList({
             role="tab"
             aria-selected={mode === 'browse'}
             className={mode === 'browse' ? 'is-active' : ''}
-            onClick={() => setMode('browse')}
+            onClick={() => { setFinishing(null); setMode('browse') }}
           >
-            Browse aisles<span>{catalogue.total}</span>
+            Aisles<span>{catalogue.total}</span>
           </button>
         )}
       </div>
 
-      <p className="store-summary" role="status">
-        {canBrowse && mode === 'browse'
-          ? `${catalogue.placedCount} placed in ${target.name}${catalogue.unplacedCount > 0 ? ` · ${catalogue.unplacedCount} unplaced` : ''}`
-          : view.wantedCount === 0
-            ? 'Nothing left to buy.'
-            : `${view.wantedCount} to buy${view.unplacedCount > 0 ? ` · ${view.unplacedCount} in Other` : ''}`}
-        {view.hiddenCount > 0 && (!canBrowse || mode === 'list') ? ` · ${view.hiddenCount} sold elsewhere` : ''}
-        {inventory.saving ? ' · saving…' : ''}
-      </p>
+      <div className="store-summary" role="status">
+        {mode === 'browse' ? (
+          <span>{catalogue.placedCount} placed · {catalogue.unplacedCount} without an aisle</span>
+        ) : mode === 'basket' ? (
+          <span>Each purchase is saved as you go.</span>
+        ) : (
+          <>
+            <span>{view.wantedCount ? (totalUnits - boughtUnits) + ' left to buy' : 'Nothing left to buy'}
+              {view.hiddenCount > 0 && ' · ' + view.hiddenCount + ' elsewhere'}
+            </span>
+            {totalUnits > 0 && <progress aria-label="Shopping progress" value={boughtUnits} max={totalUnits} />}
+          </>
+        )}
+        {inventory.saving && <b>Saving…</b>}
+      </div>
 
-      {inventory.saveError && <p className="shopping-save-error" role="alert">Changes could not be saved. Check your connection and try again.</p>}
+      {layoutError && <p className="shopping-save-error" role="alert">Could not confirm the aisle change. Check the store layout.</p>}
+      {inventory.saveError && <p className="shopping-save-error" role="alert">Could not confirm your changes. Check the list before trying again.</p>}
 
-      {canBrowse && mode === 'browse' ? (
+      {mode === 'basket' ? (
+        <section className="crossed-off trip-basket">
+          {!view.crossedOff.length ? (
+            <div className="store-empty">
+              <ShoppingCart size={26} />
+              <strong>Nothing in the basket yet</strong>
+              <small>Scan a product or tap an item in To buy.</small>
+            </div>
+          ) : (
+            <>
+              <header>
+                <h2>Picked up</h2>
+                <button type="button" onClick={() => setFinishing(new Set(view.crossedOff.map((line) => line.item.id)))}>Finish trip</button>
+              </header>
+              {finishing && (
+                <div className="trip-confirm">
+                  <p>Clear these receipts? Stock is already updated. You won’t be able to undo them afterwards.</p>
+                  <Button variant="secondary" onClick={() => setFinishing(null)}>Cancel</Button>
+                  <Button busy={inventory.saving} onClick={() => void finishTrip()}>Clear receipts</Button>
+                </div>
+              )}
+              <ul>
+                {[...view.crossedOff].reverse().map((line) => (
+                  <li key={line.item.id}>
+                    <div><strong>{line.displayName}</strong>
+                      <small>{line.item.bought
+                        ? '+' + line.item.bought.quantity + ' in Inventory'
+                        : 'Crossed off the list'}</small>
+                    </div>
+                    <Button variant="ghost" icon={<Undo2 size={16} />} aria-label={'Undo ' + line.displayName}
+                      disabled={inventory.saving || Boolean(finishing)} onClick={() => toggle(line)}>Undo</Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      ) : canBrowse && mode === 'browse' ? (
         <BrowseAisles
           catalogue={catalogue}
           query={browseQuery}
@@ -476,7 +618,8 @@ function StoreList({
             <section className="aisle-group" key={group.aisleId}>
               <h2 className={`aisle-group__bar ${group.aisleId === otherAisleId ? 'aisle-group__bar--other' : ''}`}>
                 {group.header}
-                {group.aisleId === otherAisleId && <em>No aisle set for {target.name} — tap ••• to place</em>}
+                <span>{group.lines.length}</span>
+                {canBrowse && group.aisleId === otherAisleId && <em>No aisle set for {target.name} — tap ••• to place</em>}
               </h2>
               <ul className="aisle-group__lines">
                 <AnimatePresence initial={false}>
@@ -484,8 +627,8 @@ function StoreList({
                     <ShoppingRow
                       key={line.item.id}
                       line={line}
-                      unplaced={group.aisleId === otherAisleId && Boolean(line.source)}
-                      buying={buying?.lineId === line.item.id}
+                      unplaced={canBrowse && group.aisleId === otherAisleId && Boolean(line.source)}
+                      buying={buying?.line.item.id === line.item.id}
                       onToggle={() => toggle(line)}
                       onOpen={() => setEditingItemId(line.item.id)}
                     />
@@ -497,37 +640,15 @@ function StoreList({
         </div>
       )}
 
-      {(!canBrowse || mode === 'list') && (
+      {mode === 'list' && (
         <section className="store-add-product" aria-label="Add to shopping"><InventoryShoppingAdd items={state.items} categories={categories} target={target} onAdd={addProduct} /></section>
       )}
 
-      {(!canBrowse || mode === 'list') && view.crossedOff.length > 0 && (
-        <section className="crossed-off">
-          <header>
-            <h2>Crossed off<span>{view.crossedOff.length}</span></h2>
-            <button
-              type="button"
-              onClick={() => {
-                updateShopping(clearCrossedOff)
-                showToast('Crossed-off items cleared from the list.', 'success')
-              }}
-            >
-              Clear
-            </button>
-          </header>
-          <ul>
-            <AnimatePresence initial={false}>
-              {view.crossedOff.map((line) => (
-                <ShoppingRow
-                  key={line.item.id}
-                  line={line}
-                  onToggle={() => toggle(line)}
-                  onOpen={() => setEditingItemId(line.item.id)}
-                />
-              ))}
-            </AnimatePresence>
-          </ul>
-        </section>
+      {!buying && !finishing && (
+        <div className="trip-dock">
+          <Button variant="secondary" icon={<Plus size={18} />} onClick={() => setSearchOpen(true)}>Add item</Button>
+          <Button icon={<Barcode size={20} />} onClick={() => setScannerOpen(true)}>Scan product</Button>
+        </div>
       )}
 
       {buyingLine && buying && (
@@ -553,53 +674,10 @@ function StoreList({
           if (existing) return createLocalExistingLookup(existing)
           return apiRequest<BarcodeLookupResponse>(`/api/inventory/barcodes/${encodeURIComponent(barcode)}`)
         }}
-        onCrossOff={(lineId) => {
-          navigator.vibrate?.(35)
-          // A scan is a confirmation in itself, so it stocks the line quantity without a prompt.
-          setInventory((current) => {
-            const line = current.shopping.find((candidate) => candidate.id === lineId)
-            return applyPurchase(current, lineId, { quantity: line?.quantity ?? 1 })
-          })
-        }}
-        onBought={(item) => {
-          navigator.vibrate?.(35)
-          const lineId = `shopping-${Date.now()}`
-          setInventory((current) => {
-            const existing = current.shopping.find((line) => !line.checked && line.sourceItemId === item.id)
-            const withLine = existing
-              ? current
-              : { ...current, shopping: [...current.shopping, {
-                  id: lineId,
-                  name: item.name,
-                  quantity: 1,
-                  sourceItemId: item.id,
-                  checked: false,
-                }] }
-            return applyPurchase(withLine, existing?.id ?? lineId, { quantity: existing?.quantity ?? 1 })
-          })
-        }}
-        onCreate={async (quickAdd) => {
-          const created = createInventoryItemFromQuickAdd(quickAdd)
-          const lineId = `shopping-${Date.now()}`
-          setInventory((current) => applyPurchase(
-            {
-              ...current,
-              // Saved at zero, then the purchase moves the bought quantity into stock.
-              items: [...current.items, { ...created, quantity: 0 }],
-              shopping: [...current.shopping, {
-                id: lineId,
-                name: created.name,
-                quantity: quickAdd.quantity,
-                sourceItemId: created.id,
-                checked: false,
-              }],
-            },
-            lineId,
-            { quantity: quickAdd.quantity, ...(quickAdd.expiresOn ? { expiresOn: quickAdd.expiresOn } : {}) },
-          ))
-          navigator.vibrate?.(35)
-          return created
-        }}
+        storeId={target.storeId}
+        onRecord={(scan) => inventory.saveValue((current) => recordScan(current,
+          scan.creating && !canBrowse ? { ...scan, item: { ...scan.item, onlyAtStoreIds: [target.storeId] } } : scan))}
+        onUndo={undoPurchase}
       />
 
       <ShoppingSearchSheet
@@ -643,7 +721,7 @@ function StoreList({
 }
 
 interface BuyingDraft {
-  lineId: string
+  line: ShoppingLine
   quantity: string
   expiresOn: string
 }
@@ -673,9 +751,12 @@ function ShoppingRow({
       <button type="button" className="shopping-row__main" onClick={onToggle}>
         <span className="shopping-row__mark" aria-hidden="true" />
         <span className="shopping-row__name">
-          {line.displayName}
-          {line.item.quantity > 1 && <em>×{line.item.quantity}</em>}
+          <strong>{line.displayName}</strong>
+          {line.source && (
+            <small>{[line.source.brand, line.source.packageSize, line.source.quantity + ' at home'].filter(Boolean).join(' · ')}</small>
+          )}
         </span>
+        <em className="trip-quantity">×{line.item.quantity}</em>
         <span className="sr-only">{line.item.checked ? 'Put back on the list' : 'Cross off'}</span>
       </button>
       <button type="button" className="shopping-row__more" onClick={onOpen} aria-label={`Options for ${line.displayName}`}>
@@ -705,7 +786,7 @@ function BuyPrompt({
 }) {
   const stocked = line.source ? line.source.quantity : null
   const quantity = Math.max(0, Math.trunc(Number(draft.quantity) || 0))
-  const step = (delta: number) => onChange({ ...draft, quantity: String(Math.max(0, quantity + delta)) })
+  const step = (delta: number) => onChange({ ...draft, quantity: String(Math.max(1, quantity + delta)) })
 
   // Portalled to the body: the shell animates pages with a transform, which would otherwise make
   // position: fixed resolve against that wrapper and let the sheet scroll away with the list.
@@ -733,9 +814,9 @@ function BuyPrompt({
           <div className="buy-prompt__stepper">
             <button type="button" aria-label="One fewer" onClick={() => step(-1)}><Minus size={18} /></button>
             <input
-              autoFocus
               type="number"
-              min="0"
+              min="1"
+              required
               inputMode="numeric"
               value={draft.quantity}
               aria-label={`Quantity of ${line.displayName} bought`}
@@ -759,9 +840,10 @@ function BuyPrompt({
         {stocked === null
           ? 'Not linked to a product, so nothing is stocked.'
           : `Stock at home goes ${stocked} → ${stocked + quantity}`}
+        {quantity < line.item.quantity && ' · ' + (line.item.quantity - quantity) + ' left to buy'}
       </p>
 
-      <button type="submit" className="buy-prompt__confirm"><Check size={17} /> Got it</button>
+      <button type="submit" className="buy-prompt__confirm" disabled={quantity < 1}><Check size={17} /> Add {quantity} to basket</button>
     </form>,
     document.body,
   )
@@ -958,7 +1040,7 @@ function ShoppingItemSheet({
             />
           </label>
 
-          {line.source ? (
+          {line.source && usesAisles(target) ? (
             <>
               <label className="field">
                 <span>Aisle in {target.name}</span>
@@ -998,7 +1080,7 @@ function ShoppingItemSheet({
                 </button>
               )}
             </>
-          ) : (
+          ) : usesAisles(target) && (
             <p className="shopping-sheet__note">
               This line was typed straight onto the list, so it has no product to remember an aisle against.
               Add it to Inventory to place it in {target.name}.
@@ -1021,7 +1103,7 @@ function ShoppingSearchSheet({ open, storeName, state, target, onClose, onAdd }:
   state: InventoryPrototypeState
   target: ShopTarget
   onClose: () => void
-  onAdd: (draft: ShoppingProductDraft) => void
+  onAdd: AddProduct
 }) {
   return <Drawer open={open} onClose={onClose} eyebrow={storeName} title="Find something to add" className="shopping-search">
     {open && <InventoryShoppingAdd items={state.items} categories={getInventoryCategories(state)} target={target} autoFocus onAdd={onAdd} />}
@@ -1121,26 +1203,6 @@ function PhotoLightbox({
     </div>,
     document.body,
   )
-}
-
-/** Turns the condensed in-shop form into a full inventory record. */
-function createInventoryItemFromQuickAdd(draft: QuickAddDraft): InventoryItem {
-  return {
-    id: `inventory-${Date.now()}`,
-    name: draft.name.trim(),
-    category: draft.category.trim() || 'Uncategorized',
-    quantity: Math.max(1, draft.quantity),
-    lowAt: 1,
-    unit: 'item',
-    emoji: '📦',
-    ...(draft.barcode ? { barcode: draft.barcode } : {}),
-    ...(draft.brand.trim() ? { brand: draft.brand.trim() } : {}),
-    ...(draft.photoUrl.trim() ? { photoUrl: draft.photoUrl.trim() } : {}),
-    ...(draft.expiresOn ? { expiresOn: draft.expiresOn } : {}),
-    ...(draft.provider
-      ? { productLookup: { provider: draft.provider, importedAt: new Date().toISOString() } }
-      : {}),
-  }
 }
 
 function UnknownShop() {

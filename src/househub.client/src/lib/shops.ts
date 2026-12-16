@@ -133,7 +133,12 @@ export function createShopsSeedFromInventory(state: InventoryPrototypeState): Sh
  * is useful on the very first visit. The moment anything is laid out, the saved document wins.
  */
 export function resolveShops(shops: ShopsState, inventory: InventoryPrototypeState): ShopsState {
-  return hasAnyAisles(shops) ? shops : createShopsSeedFromInventory(inventory)
+  // Derive legacy PAMA placements only. Replacing the whole document would reset
+  // disabled, renamed or custom stores when the last configured aisle is removed.
+  if (hasAnyAisles(shops)) return shops
+  const legacy = findShopTarget(createShopsSeedFromInventory(inventory), 'supermarket', pamaStoreId)
+  if (!legacy?.aisles.length) return shops
+  return updateShopAisles(shops, pamaStoreId, () => legacy.aisles)
 }
 
 export function hasAnyAisles(shops: ShopsState) {

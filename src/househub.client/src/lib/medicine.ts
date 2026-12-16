@@ -1,6 +1,16 @@
 import type { MedicineExpiryState, MedicineItem, MedicineStatus } from '../api/types'
 
-export type MedicineFilter = 'All' | MedicineStatus | 'ExpiringSoon' | 'Expired'
+export type MedicineFilter = 'All' | MedicineStatus | 'ExpiringSoon' | 'Expired' | 'Review' | 'NoDate'
+
+export function needsMedicineReview(item: MedicineItem) {
+  return item.status === 'Low' || (item.status !== 'Finished'
+    && (item.expiryState === 'Expired' || item.expiryState === 'Soon'))
+}
+
+export function cabinetDateSource(item: MedicineItem) {
+  if (!item.effectiveExpiryDate) return 'No date recorded'
+  return item.discardAfterDate === item.effectiveExpiryDate ? 'Discard after' : 'Pack expiry'
+}
 
 export function filterMedicines(
   items: MedicineItem[],
@@ -8,10 +18,10 @@ export function filterMedicines(
   recipient: string,
   filter: MedicineFilter,
 ) {
-  const needle = search.trim().toLocaleLowerCase()
+  const terms = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
 
   return items.filter((item) => {
-    const matchesSearch = !needle || [
+    const fields = [
       item.name,
       item.strengthOrForm,
       item.category,
@@ -19,7 +29,8 @@ export function filterMedicines(
       item.reason,
       item.storageLocation,
       item.barcode,
-    ].some((value) => value?.toLocaleLowerCase().includes(needle))
+    ].filter(Boolean).join(' ').toLocaleLowerCase()
+    const matchesSearch = terms.every((term) => fields.includes(term))
 
     const recipientValue = item.prescribedFor?.trim() ?? ''
     const matchesRecipient = !recipient
@@ -29,6 +40,8 @@ export function filterMedicines(
           ? /\b(jamie|chloe)\b/i.test(recipientValue)
         : new RegExp(`\\b${escapeRegex(recipient)}\\b`, 'i').test(recipientValue))
     const matchesFilter = filter === 'All'
+      || (filter === 'Review' && needsMedicineReview(item))
+      || (filter === 'NoDate' && item.status !== 'Finished' && !item.effectiveExpiryDate)
       || (filter === 'ExpiringSoon'
         ? item.status !== 'Finished' && item.expiryState === 'Soon'
         : filter === 'Expired'
