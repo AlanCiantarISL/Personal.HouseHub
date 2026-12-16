@@ -23,3 +23,5 @@ runlogs/
 src/HouseHub.Api/Data/**
 !src/HouseHub.Api/Data/**/
 !src/HouseHub.Api/Data/**/*.cs
+
+/tests/househub-results/

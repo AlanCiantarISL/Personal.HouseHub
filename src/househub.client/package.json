@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:household": "npm run build && dotnet build ../HouseHub.Api/HouseHub.Api.csproj -c Release && playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.2.8",
@@ -19,6 +20,7 @@
     "react-router-dom": "7.18.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
